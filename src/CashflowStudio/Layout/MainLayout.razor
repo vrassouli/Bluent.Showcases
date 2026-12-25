@@ -1,0 +1,259 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject IBluentTheme Theme
+@inject IJSRuntime Js
+@inject LocalizationService L
+@inject CashflowStore Store
+@inject IDialogService DialogService
+@inject IToastService ToastService
+
+<div class="cf-shell">
+    <header class="cf-header">
+        <div class="cf-header-start">
+            <Button Icon="@(_sidebarExpanded ? FluentIcons.PanelLeftContract : FluentIcons.PanelLeftExpand)"
+                    Appearance="ButtonAppearance.Subtle"
+                    aria-label="Toggle navigation"
+                    OnClick="ToggleSidebar" />
+            <a class="cf-brand" href="/">
+                <span class="cf-brand-mark">B</span>
+                <span>@L.T("AppName")</span>
+            </a>
+            <Badge Text="v3.0.0-beta.1" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" Class="cf-hide-mobile" />
+
+        </div>
+
+        <div class="cf-header-end">
+            <Button Icon="@(Store.IsPrivacyMasked ? FluentIcons.LockClosed : FluentIcons.LockOpen)"
+                    Text="@(Store.IsPrivacyMasked ? L.T("Header.PrivacyOn") : L.T("Header.PrivacyOff"))"
+                    Appearance="@(Store.IsPrivacyMasked ? ButtonAppearance.Primary : ButtonAppearance.Subtle)"
+                    Size="ButtonSize.Small"
+                    OnClick="OpenPrivacyDialog" />
+
+            <Popover>
+                <Trigger>
+                    <Button Icon="@FluentIcons.Color"
+                            Appearance="ButtonAppearance.Subtle"
+                            aria-label="@L.T("Header.ThemeColor")" />
+                </Trigger>
+                <Surface>
+                    <div class="cf-swatch-grid">
+                        @foreach (var item in _brandThemes)
+                        {
+                            <button type="button" class="cf-swatch-btn" @onclick="() => ApplyBrandTheme(item.Key)">
+                                <span class="cf-swatch-dot" style="background-color: @item.Hex"></span>
+                                <span>@item.Name</span>
+                            </button>
+                        }
+                    </div>
+                </Surface>
+            </Popover>
+
+            <Switch @bind-Value="IsDarkTheme" Label="@L.T("Header.DarkTheme")" />
+
+            <Button Text="@L.T("Header.Language")"
+                    Icon="@FluentIcons.LocalLanguage"
+                    Appearance="ButtonAppearance.Outline"
+                    Size="ButtonSize.Small"
+                    OnClick="ToggleLanguage" />
+
+            <Popover>
+                <Trigger>
+                    <Avatar Name="Cashflow Studio" AutoColor Size="AvatarSize.Size32" />
+                </Trigger>
+                <Surface>
+                    <div style="min-width: 220px; display: flex; flex-direction: column; gap: 8px;">
+                        <div style="font-weight: 600;">@L.T("AppName")</div>
+                        <div class="cf-muted" style="font-size: 12px;">@L.T("Common.LocalOnlyNote")</div>
+                        <div style="font-size: 12px;">
+                            Accounts: <strong>@Store.Data.Accounts.Count</strong> · Transactions: <strong>@Store.Data.Transactions.Count</strong>
+                        </div>
+                        <Button Text="@L.T("Action.ExportJson")"
+                                Icon="@FluentIcons.ArrowDownload"
+                                Size="ButtonSize.Small"
+                                Appearance="ButtonAppearance.Outline"
+                                OnClick="QuickExportJson" />
+                    </div>
+                </Surface>
+            </Popover>
+        </div>
+    </header>
+
+    <div class="cf-body">
+        <aside class="cf-sidebar @(_sidebarExpanded ? "" : "collapsed")">
+            <NavList Compact="@(!_sidebarExpanded)">
+                <NavItem Text="@L.T("Nav.Overview")" Icon="@FluentIcons.Home" Href="/" Match="NavLinkMatch.All" />
+                <NavItem Text="@L.T("Nav.Transactions")" Icon="@FluentIcons.Receipt" Href="/transactions" />
+                <NavItem Text="@L.T("Nav.Budgets")" Icon="@FluentIcons.TargetArrow" Href="/budgets" />
+                <NavItem Text="@L.T("Nav.MoneyFlow")" Icon="@FluentIcons.Flow" Href="/money-flow" />
+                <NavItem Text="@L.T("Nav.Forecast")" Icon="@FluentIcons.DataTrending" Href="/forecast" />
+                <NavItem Text="@L.T("Nav.Accounts")" Icon="@FluentIcons.BuildingBank" Href="/accounts" />
+            </NavList>
+
+            @if (_sidebarExpanded)
+            {
+                <div class="cf-sidebar-footer">
+                    <div>@L.T("Common.LocalOnlyNote")</div>
+                </div>
+            }
+        </aside>
+
+        <main class="cf-main">
+            <div class="cf-page">
+                <div class="cf-breadcrumb-bar">
+                    <Breadcrumb Size="BreadcrumbSize.Small" aria-label="Workspace location">
+                        <BreadcrumbItem Title="@L.T("AppName")" Href="/" />
+                        <BreadcrumbItem Title="@CurrentPageTitle" />
+                    </Breadcrumb>
+                </div>
+                @Body
+            </div>
+        </main>
+    </div>
+</div>
+
+<Containers />
+<AppBusyIndicator />
+
+@code {
+    private bool _sidebarExpanded = true;
+    private bool _isDarkTheme;
+    private bool _initialized;
+
+    private readonly (string Key, string Name, string Hex)[] _brandThemes =
+    [
+        ("default", "Fluent Blue", "#0F6CBD"),
+        ("excel", "Emerald", "#107C41"),
+        ("teams", "Indigo", "#5B5FC7"),
+        ("outlook", "Azure", "#0078D4"),
+        ("office", "Coral", "#D83B01"),
+        ("powerapps", "Plum", "#742774")
+    ];
+
+    private bool IsDarkTheme
+    {
+        get => _isDarkTheme;
+        set
+        {
+            if (_isDarkTheme != value)
+            {
+                _isDarkTheme = value;
+                _ = ApplyThemeModeAsync();
+            }
+        }
+    }
+
+    private string CurrentPageTitle
+    {
+        get
+        {
+            var rel = Navigation.ToBaseRelativePath(Navigation.Uri).Trim('/').ToLowerInvariant();
+            return rel switch
+            {
+                "" => L.T("Nav.Overview"),
+                "transactions" => L.T("Nav.Transactions"),
+                "budgets" => L.T("Nav.Budgets"),
+                "money-flow" => L.T("Nav.MoneyFlow"),
+                "forecast" => L.T("Nav.Forecast"),
+                "accounts" => L.T("Nav.Accounts"),
+                _ => L.T("Nav.Overview")
+            };
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        L.Changed += OnStateChanged;
+        Store.Changed += OnStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_initialized)
+        {
+            _initialized = true;
+            await Store.InitializeAsync();
+
+            var narrow = await Js.InvokeAsync<bool>("cashflowStorage.isNarrowViewport");
+            if (narrow) _sidebarExpanded = false;
+
+            var savedMode = await Js.InvokeAsync<string?>("cashflowStorage.getItem", "cf_theme_mode");
+            if (savedMode == "dark")
+            {
+                _isDarkTheme = true;
+                await Theme.SetThemeModeAsync("dark");
+            }
+
+            var savedBrand = await Js.InvokeAsync<string?>("cashflowStorage.getItem", "cf_theme_brand");
+            if (!string.IsNullOrWhiteSpace(savedBrand))
+                await Theme.SetThemeAsync(savedBrand);
+
+            var savedLang = await Js.InvokeAsync<string?>("cashflowStorage.getItem", "cf_lang");
+            if (savedLang == "fa")
+            {
+                L.SetLanguage(true);
+                await Theme.SetDirectionAsync("rtl");
+                await Js.InvokeVoidAsync("cashflowStorage.setDocumentLang", "fa", "rtl");
+            }
+
+            StateHasChanged();
+        }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => StateHasChanged();
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+    private void ToggleSidebar() => _sidebarExpanded = !_sidebarExpanded;
+
+    private async Task ApplyThemeModeAsync()
+    {
+        var mode = _isDarkTheme ? "dark" : "light";
+        await Theme.SetThemeModeAsync(mode);
+        await Js.InvokeVoidAsync("cashflowStorage.setItem", "cf_theme_mode", mode);
+    }
+
+    private async Task ApplyBrandTheme(string key)
+    {
+        await Theme.SetThemeAsync(key);
+        await Js.InvokeVoidAsync("cashflowStorage.setItem", "cf_theme_brand", key);
+    }
+
+    private async Task ToggleLanguage()
+    {
+        var nextPersian = !L.IsPersian;
+        L.SetLanguage(nextPersian);
+        await Theme.SetDirectionAsync(L.Direction);
+        await Js.InvokeVoidAsync("cashflowStorage.setDocumentLang", L.LanguageCode, L.Direction);
+        await Js.InvokeVoidAsync("cashflowStorage.setItem", "cf_lang", L.LanguageCode);
+    }
+
+    private async Task OpenPrivacyDialog()
+    {
+        var result = await DialogService.ShowAsync<PrivacyOtpDialog>(
+            Store.IsPrivacyMasked ? "Unlock Privacy Mask" : "Enable Privacy Mask",
+            new Dictionary<string, object?> { ["IsUnlocking"] = Store.IsPrivacyMasked },
+            cfg => cfg.SetSize(DialogSize.Small).SetCloseButton(true));
+
+        if (result is bool confirmed && confirmed)
+        {
+            Store.TogglePrivacyMask(!Store.IsPrivacyMasked);
+            _ = ToastService.ShowAsync(
+                Store.IsPrivacyMasked ? "Privacy mask enabled" : "Privacy mask disabled",
+                c => c.SetIntend(ToastIntend.Info));
+        }
+    }
+
+    private async Task QuickExportJson()
+    {
+        var json = Store.ExportJson();
+        await Js.InvokeVoidAsync("cashflowStorage.downloadTextFile", $"cashflow-backup-{DateTime.Today:yyyyMMdd}.json", json, "application/json");
+        _ = ToastService.ShowAsync("Backup exported", c => c.SetMessage("Saved JSON snapshot to your downloads.").SetIntend(ToastIntend.Success));
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        L.Changed -= OnStateChanged;
+        Store.Changed -= OnStateChanged;
+    }
+}

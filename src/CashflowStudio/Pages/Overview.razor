@@ -1,0 +1,186 @@
+@page "/"
+@implements IDisposable
+@inject CashflowStore Store
+@inject LocalizationService L
+@inject IDrawerService DrawerService
+@inject IToastService ToastService
+
+<PageTitle>@L.T("Nav.Overview") · @L.T("AppName")</PageTitle>
+
+<div class="cf-page-header">
+    <div>
+        <h1 class="cf-page-title">@L.T("Overview.Title")</h1>
+        <p class="cf-page-subtitle">@L.T("Overview.Subtitle")</p>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <Button Text="@L.T("Action.NewTx")" Icon="@FluentIcons.Add" Appearance="ButtonAppearance.Primary" OnClick="OpenNewTransaction" />
+        <Button Text="@L.T("Action.OpenForecast")" Icon="@FluentIcons.DataTrending" Appearance="ButtonAppearance.Outline" Href="/forecast" />
+    </div>
+</div>
+
+@if (!Store.IsInitialized)
+{
+    <div class="cf-grid-3">
+        <div class="cf-surface"><Skeleton Shape="SkeletonShape.Rectangle" Style="height: 88px;" /></div>
+        <div class="cf-surface"><Skeleton Shape="SkeletonShape.Rectangle" Style="height: 88px;" /></div>
+        <div class="cf-surface"><Skeleton Shape="SkeletonShape.Rectangle" Style="height: 88px;" /></div>
+    </div>
+}
+else
+{
+    @if (UnpaidBillsCount > 0 && !_alertDismissed)
+    {
+        <MessageBar Type="MessageBarType.Warning" Dismissable="true" @bind-Dismissed="_alertDismissed">
+            <ChildContent>
+                You have <strong>@UnpaidBillsCount upcoming bill(s)</strong> totaling <strong>@Store.FormatMoney(UnpaidBillsTotal)</strong> due later this month.
+            </ChildContent>
+            <Actions>
+                <Button Text="Review bills" Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" Href="/budgets" />
+            </Actions>
+        </MessageBar>
+    }
+
+    <TileLayout CellMinWidth="240px" CellGap="16px">
+        <Card>
+            <div style="padding: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span class="cf-kpi-label">@L.T("KPI.NetWorth")</span>
+                    <Badge Text="@($"{Store.Data.Accounts.Count} accounts")" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" />
+                </div>
+                <div class="cf-kpi-value">@Store.FormatMoney(Store.TotalCashPosition)</div>
+                <div class="cf-muted" style="font-size: 12px;">Across checking, reserves &amp; portfolio</div>
+            </div>
+        </Card>
+
+        <Card>
+            <div style="padding: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span class="cf-kpi-label">@L.T("KPI.MonthlyNet")</span>
+                    <Badge Text="@(Store.CurrentMonthNet >= 0 ? "Positive" : "Deficit")"
+                           Appearance="BadgeAppearance.Tint"
+                           Color="@(Store.CurrentMonthNet >= 0 ? BadgeColor.Success : BadgeColor.Danger)" />
+                </div>
+                <div class="cf-kpi-value @(Store.CurrentMonthNet >= 0 ? "cf-positive" : "cf-negative")">
+                    @Store.FormatMoney(Store.CurrentMonthNet, showSign: true)
+                </div>
+                <div class="cf-muted" style="font-size: 12px;">
+                    In @Store.FormatMoney(Store.CurrentMonthIncome) · Out @Store.FormatMoney(Store.CurrentMonthExpense)
+                </div>
+            </div>
+        </Card>
+
+        <Card>
+            <div style="padding: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span class="cf-kpi-label">@L.T("KPI.SavingsRate")</span>
+                    <Badge Text="Target 35%" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative" />
+                </div>
+                <div class="cf-kpi-value">@Store.SavingsRatePercent%</div>
+                <ProgressBar Value="@((float)Math.Clamp(Store.SavingsRatePercent, 0, 100))"
+                             Color="@(Store.SavingsRatePercent >= 35 ? ProgressBarColor.Success : ProgressBarColor.Brand)" />
+            </div>
+        </Card>
+
+        <Card>
+            <div style="padding: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span class="cf-kpi-label">@L.T("KPI.Runway")</span>
+                    <Badge Text="Liquidity" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Success" />
+                </div>
+                <div class="cf-kpi-value">@Store.RunwayMonths <span style="font-size: 14px; font-weight: 500;">@L.T("Common.Months")</span></div>
+                <div class="cf-muted" style="font-size: 12px;">Avg burn: @Store.FormatMoney(Store.AverageMonthlyBurn)/mo</div>
+            </div>
+        </Card>
+    </TileLayout>
+
+    <div class="cf-grid-2">
+        <section class="cf-surface">
+            <div class="cf-surface-header">
+                <div>
+                    <h2 class="cf-section-title">6-Month Income vs. Expenses</h2>
+                    <p class="cf-section-caption">Combined bar and net-flow trend rendered via Bluent.UI.Charts</p>
+                </div>
+                <Badge Text="Live" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" />
+            </div>
+
+            <Chart role="img" aria-label="Six month income, expense, and net cashflow chart">
+                <Title Text="Monthly Cashflow (USD)" Display="false" />
+                <Legend Display="true" Position="Position.Bottom" />
+                <Tooltip Enabled="true" />
+                <Dataset TKey="string" TValue="decimal" Label="Income" ChartType="ChartType.Bar"
+                         Data="@Store.GetMonthlySeries(TransactionKind.Income, 6)"
+                         BackgroundColor="rgba(16, 124, 65, 0.72)" BorderColor="#107C41" BorderRadius="4" />
+                <Dataset TKey="string" TValue="decimal" Label="Expenses" ChartType="ChartType.Bar"
+                         Data="@Store.GetMonthlySeries(TransactionKind.Expense, 6)"
+                         BackgroundColor="rgba(196, 62, 28, 0.65)" BorderColor="#C43E1C" BorderRadius="4" />
+                <Dataset TKey="string" TValue="decimal" Label="Net Cashflow" ChartType="ChartType.Line" Smooth="true"
+                         Data="@Store.GetMonthlyNetSeries(6)"
+                         BorderColor="#0F6CBD" BackgroundColor="rgba(15, 108, 189, 0.14)" BorderWidth="2" />
+            </Chart>
+        </section>
+
+        <section class="cf-surface" style="display: flex; flex-direction: column; justify-content: space-between; gap: 12px;">
+            <div>
+                <h2 class="cf-section-title">Budget Health Score</h2>
+                <p class="cf-section-caption">Aggregate monthly budget discipline (Bluent.UI.Charts Gauge)</p>
+            </div>
+
+            <div style="display: flex; justify-content: center; padding: 8px 0;">
+                <Gauge Value="@Store.BudgetHealthScore" Min="0" Max="100" StartAngle="135" EndAngle="45" Radius="42"
+                       Colors="@_gaugeColors" Style="width: 210px; height: 170px;" />
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+                @foreach (var b in Store.Data.Budgets.Take(3))
+                {
+                    var spent = Store.GetCategorySpentThisMonth(b.Category);
+                    var pct = b.MonthlyLimit > 0 ? Math.Clamp((float)(spent / b.MonthlyLimit), 0f, 1f) : 0f;
+                    <div>
+                        <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px;">
+                            <span>@b.Category</span>
+                            <span>@Store.FormatMoney(spent) / @Store.FormatMoney(b.MonthlyLimit)</span>
+                        </div>
+                        <ProgressBar Value="@Math.Clamp(pct * 100f, 0f, 100f)" Color="@(pct >= 0.9f ? ProgressBarColor.Error : pct >= 0.75f ? ProgressBarColor.Warning : ProgressBarColor.Brand)" />
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+
+    <section class="cf-surface">
+        <div class="cf-surface-header">
+            <div>
+                <h2 class="cf-section-title">Quick Workspace Actions</h2>
+                <p class="cf-section-caption">Jump directly into key Cashflow Studio workflows</p>
+            </div>
+        </div>
+        <ActionCardGroup>
+            <ActionCard Title="@L.T("Action.NewTx")" Description="Open the Fluent Drawer to log income, expense, or receipt metadata." Icon="@FluentIcons.ReceiptAdd" OnClick="OpenNewTransaction" />
+            <ActionCard Title="@L.T("Action.OpenFlow")" Description="Inspect and edit money allocation nodes on Bluent.UI.Diagrams." Icon="@FluentIcons.Flow" Href="/money-flow" />
+            <ActionCard Title="@L.T("Action.OpenForecast")" Description="Test income growth, cost discipline, and yield scenarios." Icon="@FluentIcons.DataTrending" Href="/forecast" />
+        </ActionCardGroup>
+    </section>
+}
+
+@code {
+    private bool _alertDismissed;
+    private readonly Dictionary<double, string> _gaugeColors = new() { [0] = "#C43E1C", [50] = "#D83B01", [75] = "#0F6CBD", [88] = "#107C41" };
+    private int UnpaidBillsCount => Store.Data.Bills.Count(b => !b.PaidThisMonth);
+    private decimal UnpaidBillsTotal => Store.Data.Bills.Where(b => !b.PaidThisMonth).Sum(b => b.Amount);
+
+    protected override void OnInitialized() { Store.Changed += OnStateChanged; L.Changed += OnStateChanged; }
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task OpenNewTransaction()
+    {
+        var result = await DrawerService.ShowAsync<TransactionDrawer>("Record Transaction", null,
+            cfg => cfg.SetPosition(DrawerPosition.End).SetSize(DrawerSize.Medium).SetModal(true));
+        if (result is TransactionRecord record)
+        {
+            await Store.UpsertTransactionAsync(record);
+            _ = ToastService.ShowAsync("Transaction saved", c => c.SetMessage($"{record.Description} ({Store.FormatMoney(record.Amount)})").SetIntend(ToastIntend.Success));
+        }
+    }
+
+    public void Dispose() { Store.Changed -= OnStateChanged; L.Changed -= OnStateChanged; }
+}

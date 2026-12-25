@@ -1,0 +1,132 @@
+@page "/budgets"
+@implements IDisposable
+@inject CashflowStore Store
+@inject LocalizationService L
+@inject IDialogService DialogService
+@inject IToastService ToastService
+
+<PageTitle>@L.T("Nav.Budgets") · @L.T("AppName")</PageTitle>
+
+<div class="cf-page-header">
+    <div>
+        <h1 class="cf-page-title">@L.T("Budgets.Title")</h1>
+        <p class="cf-page-subtitle">@L.T("Budgets.Subtitle")</p>
+    </div>
+    <Button Text="New Goal Wizard" Icon="@FluentIcons.Add" Appearance="ButtonAppearance.Primary" OnClick="OpenGoalWizard" />
+</div>
+
+<section class="cf-surface">
+    <TabList @bind-SelectedIndex="_activeTab">
+        <Tab Text="Monthly Budgets" Icon="@FluentIcons.WalletCreditCard">
+            <div style="padding-top: 16px;">
+                <Accordion Multiple="true">
+                    @foreach (var grp in Store.Data.Budgets.GroupBy(b => b.Group))
+                    {
+                        <AccordionPanel Header="@grp.Key" Expanded="true">
+                            <div style="display: flex; flex-direction: column; gap: 14px; padding: 8px 4px;">
+                                @foreach (var b in grp)
+                                {
+                                    var spent = Store.GetCategorySpentThisMonth(b.Category);
+                                    var ratio = b.MonthlyLimit > 0 ? (float)(spent / b.MonthlyLimit) : 0f;
+                                    var pct = Math.Round(ratio * 100, 0);
+                                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                                            <div style="display: flex; align-items: center; gap: 8px;">
+                                                <strong>@b.Category</strong>
+                                                <Badge Text="@($"{pct}%")" Appearance="BadgeAppearance.Tint"
+                                                       Color="@(pct >= 95 ? BadgeColor.Danger : pct >= b.AlertThresholdPercent ? BadgeColor.Warning : BadgeColor.Success)" />
+                                            </div>
+                                            <span style="font-size: 13px;">@Store.FormatMoney(spent) / <strong>@Store.FormatMoney(b.MonthlyLimit)</strong></span>
+                                        </div>
+                                        <ProgressBar Value="@Math.Clamp(ratio * 100f, 0f, 100f)"
+                                                     Color="@(pct >= 95 ? ProgressBarColor.Error : pct >= b.AlertThresholdPercent ? ProgressBarColor.Warning : ProgressBarColor.Brand)" />
+                                    </div>
+                                }
+                            </div>
+                        </AccordionPanel>
+                    }
+                </Accordion>
+            </div>
+        </Tab>
+
+        <Tab Text="Savings Goals" Icon="@FluentIcons.TargetArrow">
+            <div style="padding-top: 16px;">
+                <TileLayout CellMinWidth="280px" CellGap="16px">
+                    @foreach (var g in Store.Data.Goals)
+                    {
+                        var ratio = g.TargetAmount > 0 ? Math.Clamp((float)(g.CurrentAmount / g.TargetAmount), 0f, 1f) : 0f;
+                        <Card>
+                            <div style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <strong>@g.Name</strong>
+                                    <Badge Text="@($"{Math.Round(ratio * 100)}%")" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" />
+                                </div>
+                                <div style="font-size: 20px; font-weight: 700;">
+                                    @Store.FormatMoney(g.CurrentAmount)
+                                    <span class="cf-muted" style="font-size: 13px; font-weight: 400;">/ @Store.FormatMoney(g.TargetAmount)</span>
+                                </div>
+                                <ProgressBar Value="@Math.Clamp(ratio * 100f, 0f, 100f)" Color="ProgressBarColor.Success" />
+                                <div class="cf-muted" style="font-size: 12px; display: flex; justify-content: space-between;">
+                                    <span>Target: @g.TargetDate.ToString("MMM yyyy")</span>
+                                    <span>Sweep: @g.MonthlyAllocationPercent%/mo</span>
+                                </div>
+                            </div>
+                        </Card>
+                    }
+                </TileLayout>
+            </div>
+        </Tab>
+
+        <Tab Text="Bills Calendar" Icon="@FluentIcons.CalendarLtr">
+            <div class="cf-grid-equal" style="padding-top: 16px;">
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                    <h3 class="cf-section-title">Due Date Schedule</h3>
+                    <Calendar TValue="DateTime" @bind-SelectedDate="_selectedDate" DateClass="GetCalendarDateClass" />
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <h3 class="cf-section-title">Recurring Obligations (@DateTime.Today.ToString("MMMM"))</h3>
+                    @foreach (var bill in Store.Data.Bills.OrderBy(b => b.DueDay))
+                    {
+                        <Card>
+                            <div style="padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                                <Checkbox Value="@bill.PaidThisMonth" ValueChanged="(bool v) => ToggleBill(bill, v)" Label="@bill.Title" />
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <Badge Text="@($"Day {bill.DueDay}")" Appearance="BadgeAppearance.Tint" Color="@(bill.PaidThisMonth ? BadgeColor.Success : BadgeColor.Warning)" />
+                                    <strong>@Store.FormatMoney(bill.Amount)</strong>
+                                </div>
+                            </div>
+                        </Card>
+                    }
+                </div>
+            </div>
+        </Tab>
+    </TabList>
+</section>
+
+@code {
+    private int _activeTab;
+    private DateTime _selectedDate = DateTime.Today;
+
+    protected override void OnInitialized() { Store.Changed += OnStateChanged; L.Changed += OnStateChanged; }
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+    private string GetCalendarDateClass(DateOnly day) => Store.Data.Bills.Any(b => b.DueDay == day.Day) ? "cf-due-day" : string.Empty;
+
+    private async Task ToggleBill(RecurringBill bill, bool paid)
+    {
+        await Store.ToggleBillPaidAsync(bill.Id, paid);
+        _ = ToastService.ShowAsync(paid ? "Bill marked paid" : "Bill marked unpaid", c => c.SetMessage(bill.Title).SetIntend(ToastIntend.Info));
+    }
+
+    private async Task OpenGoalWizard()
+    {
+        var result = await DialogService.ShowAsync<NewGoalWizardDialog>("Create Savings Goal", null, cfg => cfg.SetSize(DialogSize.Medium).SetCloseButton(true));
+        if (result is SavingsGoal goal)
+        {
+            await Store.AddGoalAsync(goal);
+            _activeTab = 1;
+            _ = ToastService.ShowAsync("Savings goal created", c => c.SetMessage(goal.Name).SetIntend(ToastIntend.Success));
+        }
+    }
+
+    public void Dispose() { Store.Changed -= OnStateChanged; L.Changed -= OnStateChanged; }
+}

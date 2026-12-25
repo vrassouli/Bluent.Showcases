@@ -1,0 +1,85 @@
+@inject CashflowStore Store
+
+<div style="padding-top: 6px;">
+    <Wizard DisplayStepTitles="true"
+            DisplayNavigationButtons="true"
+            NavigateOnStepClick="true"
+            LabelNext="Next"
+            LabelPrevious="Back"
+            LabelDone="Create Goal"
+            OnDone="CompleteWizard">
+        <WizardStep Title="Goal Basics">
+            <div style="display: flex; flex-direction: column; gap: 12px; padding: 12px 0;">
+                <div class="cf-field-group">
+                    <Label Text="Goal Title" />
+                    <TextField @bind-Value="_goal.Name" placeholder="e.g., Emergency Reserve Expansion" />
+                </div>
+                <div class="cf-field-group">
+                    <Label Text="Funding Account" />
+                    <SelectField @bind-Value="_goal.FundingAccountId">
+                        @foreach (var acc in Store.Data.Accounts)
+                        {
+                            <option value="@acc.Id">@acc.Name (@Store.FormatMoney(Store.GetAccountBalance(acc.Id)))</option>
+                        }
+                    </SelectField>
+                </div>
+            </div>
+        </WizardStep>
+
+        <WizardStep Title="Target & Timeline">
+            <div style="display: flex; flex-direction: column; gap: 12px; padding: 12px 0;">
+                <div class="cf-grid-equal">
+                    <div class="cf-field-group">
+                        <Label Text="Target Amount (USD)" />
+                        <NumericField TValue="decimal" @bind-Value="_goal.TargetAmount" Min="100m" Step="500m" />
+                    </div>
+                    <div class="cf-field-group">
+                        <Label Text="Starting Contribution (USD)" />
+                        <NumericField TValue="decimal" @bind-Value="_goal.CurrentAmount" Min="0m" Step="250m" />
+                    </div>
+                </div>
+                <div class="cf-field-group">
+                    <Label Text="Target Completion Date" />
+                    <DateField TValue="DateTime" @bind-Value="_goal.TargetDate" />
+                </div>
+            </div>
+        </WizardStep>
+
+        <WizardStep Title="Allocation & Review">
+            <div style="display: flex; flex-direction: column; gap: 12px; padding: 12px 0;">
+                <Slider TValue="int"
+                        Label="Monthly Surplus Allocation (%)"
+                        Min="5"
+                        Max="50"
+                        Step="5"
+                        ShowValue="true"
+                        @bind-Value="_goal.MonthlyAllocationPercent" />
+
+                <MessageBar Type="MessageBarType.Success">
+                    Goal <strong>@(_goal.Name)</strong> targeting <strong>@Store.FormatMoney(_goal.TargetAmount)</strong> by @_goal.TargetDate.ToString("MMM yyyy") with @_goal.MonthlyAllocationPercent% monthly sweep.
+                </MessageBar>
+            </div>
+        </WizardStep>
+    </Wizard>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+
+    private SavingsGoal _goal = new()
+    {
+        Name = "Product Launch Reserve",
+        TargetAmount = 15000m,
+        CurrentAmount = 3000m,
+        TargetDate = DateTime.Today.AddMonths(8),
+        FundingAccountId = "acc-savings",
+        MonthlyAllocationPercent = 15
+    };
+
+    private void CompleteWizard()
+    {
+        if (string.IsNullOrWhiteSpace(_goal.Name))
+            _goal.Name = "Untitled Savings Goal";
+        Dialog?.Close(_goal);
+    }
+}

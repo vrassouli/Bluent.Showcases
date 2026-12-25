@@ -1,0 +1,119 @@
+@page "/accounts"
+@implements IDisposable
+@inject CashflowStore Store
+@inject LocalizationService L
+@inject IDialogService DialogService
+@inject IToastService ToastService
+@inject IJSRuntime Js
+
+<PageTitle>@L.T("Nav.Accounts") · @L.T("AppName")</PageTitle>
+
+<div class="cf-page-header">
+    <div>
+        <h1 class="cf-page-title">@L.T("Accounts.Title")</h1>
+        <p class="cf-page-subtitle">@L.T("Accounts.Subtitle")</p>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <Button Text="@L.T("Action.ExportJson")" Icon="@FluentIcons.ArrowDownload" Appearance="ButtonAppearance.Primary" OnClick="ExportJson" />
+        <Button Text="@L.T("Action.ResetDemo")" Icon="@FluentIcons.ArrowReset" Appearance="ButtonAppearance.Outline" OnClick="ResetDemo" />
+    </div>
+</div>
+
+<div class="cf-grid-equal">
+    <section class="cf-surface">
+        <div class="cf-surface-header">
+            <div>
+                <h2 class="cf-section-title">Account Hierarchy</h2>
+                <p class="cf-section-caption">Bluent Tree grouping operating, reserve, and investment accounts</p>
+            </div>
+            <Badge Text="@Store.FormatMoney(Store.TotalCashPosition)" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Success" />
+        </div>
+
+        <Tree ToggleSubItemsOnClick="true">
+            @foreach (var grp in Store.Data.Accounts.GroupBy(a => a.Group))
+            {
+                var grpTotal = grp.Sum(a => Store.GetAccountBalance(a.Id));
+                <TreeItem Title="@($"{grp.Key} — {Store.FormatMoney(grpTotal)}")" Icon="@FluentIcons.Folder" Expanded="true">
+                    @foreach (var acc in grp)
+                    {
+                        <TreeItem Title="@($"{acc.Name} ({acc.MaskedAccountNumber}) · {Store.FormatMoney(Store.GetAccountBalance(acc.Id))}")"
+                                  Icon="@FluentIcons.BuildingBank" />
+                    }
+                </TreeItem>
+            }
+        </Tree>
+    </section>
+
+    <section class="cf-surface" style="display: flex; flex-direction: column; gap: 14px;">
+        <div>
+            <h2 class="cf-section-title">Local-First Backup &amp; Restore</h2>
+            <p class="cf-section-caption">Everything stays in your browser localStorage — zero backend required</p>
+        </div>
+
+        <MessageBar Type="MessageBarType.Information">
+            Export a JSON snapshot at any time or restore a previously exported backup file below.
+        </MessageBar>
+
+        <div class="cf-field-group">
+            <Label Text="Restore from JSON Backup" />
+            <FileSelect Text="Choose JSON backup" Accept=".json" ShowFileInfo AllowRemove OnFileSelected="OnBackupSelected" />
+        </div>
+
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <Button Text="@L.T("Action.ExportJson")" Icon="@FluentIcons.ArrowDownload" Appearance="ButtonAppearance.Outline" OnClick="ExportJson" />
+            <Button Text="@L.T("Action.ExportCsv")" Icon="@FluentIcons.DocumentTable" Appearance="ButtonAppearance.Outline" OnClick="ExportCsv" />
+        </div>
+    </section>
+</div>
+
+@code {
+    protected override void OnInitialized() { Store.Changed += OnStateChanged; L.Changed += OnStateChanged; }
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task ExportJson()
+    {
+        await Js.InvokeVoidAsync("cashflowStorage.downloadTextFile", $"cashflow-backup-{DateTime.Today:yyyyMMdd}.json", Store.ExportJson(), "application/json");
+        _ = ToastService.ShowAsync("JSON backup exported", c => c.SetIntend(ToastIntend.Success));
+    }
+
+    private async Task ExportCsv()
+    {
+        await Js.InvokeVoidAsync("cashflowStorage.downloadTextFile", $"cashflow-ledger-{DateTime.Today:yyyyMMdd}.csv", Store.ExportTransactionsCsv(), "text/csv;charset=utf-8");
+        _ = ToastService.ShowAsync("CSV exported", c => c.SetIntend(ToastIntend.Success));
+    }
+
+    private async Task OnBackupSelected(SelectedFile file)
+    {
+        try
+        {
+            using var stream = file.File.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024);
+            using var reader = new System.IO.StreamReader(stream);
+            var json = await reader.ReadToEndAsync();
+            var ok = await Store.ImportJsonAsync(json);
+            _ = ToastService.ShowAsync(
+                ok ? "Backup restored" : "Invalid backup file",
+                c => c.SetIntend(ok ? ToastIntend.Success : ToastIntend.Error));
+        }
+        catch (Exception ex)
+        {
+            _ = ToastService.ShowAsync("Restore failed", c => c.SetMessage(ex.Message).SetIntend(ToastIntend.Error));
+        }
+    }
+
+    private async Task ResetDemo()
+    {
+        var confirm = await DialogService.ShowMessageBoxAsync(
+            "Reset Demo Workspace",
+            "Restore the original 6-month sample dataset? Your current local changes will be replaced (Undo remains available).",
+            MessageBoxButton.Yes | MessageBoxButton.No,
+            MessageBoxButton.No);
+
+        if (confirm == MessageBoxResult.Yes)
+        {
+            await Store.ResetDemoDataAsync();
+            _ = ToastService.ShowAsync("Demo dataset restored", c => c.SetIntend(ToastIntend.Info));
+        }
+    }
+
+    public void Dispose() { Store.Changed -= OnStateChanged; L.Changed -= OnStateChanged; }
+}

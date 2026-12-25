@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/CashflowStudio/">
+    <Project Path="src/CashflowStudio/Bluent.CashflowStudio.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,90 @@
+@page "/forecast"
+@implements IDisposable
+@inject CashflowStore Store
+@inject LocalizationService L
+@inject IToastService ToastService
+
+<PageTitle>@L.T("Nav.Forecast") · @L.T("AppName")</PageTitle>
+
+<div class="cf-page-header">
+    <div>
+        <h1 class="cf-page-title">@L.T("Forecast.Title")</h1>
+        <p class="cf-page-subtitle">@L.T("Forecast.Subtitle")</p>
+    </div>
+    <Button Text="Reset Parameters" Icon="@FluentIcons.ArrowReset" Appearance="ButtonAppearance.Outline" OnClick="ResetParams" />
+</div>
+
+@{
+    var (baseline, simulated, runway) = Store.ComputeForecast();
+    var endBase = baseline.LastOrDefault().Value;
+    var endSim = simulated.LastOrDefault().Value;
+    var delta = endSim - endBase;
+}
+
+<div class="cf-grid-2">
+    <section class="cf-surface">
+        <div class="cf-surface-header">
+            <div>
+                <h2 class="cf-section-title">@Store.Data.Forecast.HorizonMonths-Month Liquidity Projection</h2>
+                <p class="cf-section-caption">Baseline trajectory vs. What-If simulation</p>
+            </div>
+            <Badge Text="@($"{(delta >= 0 ? "+" : "")}{Store.FormatMoney(delta)} vs baseline")"
+                   Appearance="BadgeAppearance.Tint"
+                   Color="@(delta >= 0 ? BadgeColor.Success : BadgeColor.Danger)" />
+        </div>
+
+        <Chart role="img" aria-label="Liquidity forecast comparing baseline and simulated cash balance">
+            <Legend Display="true" Position="Position.Bottom" />
+            <Tooltip Enabled="true" />
+            <Dataset TKey="string" TValue="decimal" Label="Baseline Cash" ChartType="ChartType.Line" Smooth="true"
+                     Data="@baseline" BorderColor="#616161" BackgroundColor="rgba(97, 97, 97, 0.08)" BorderWidth="2" />
+            <Dataset TKey="string" TValue="decimal" Label="Simulated Cash" ChartType="ChartType.Line" Smooth="true"
+                     Data="@simulated" BorderColor="#0F6CBD" BackgroundColor="rgba(15, 108, 189, 0.16)" BorderWidth="3" />
+        </Chart>
+    </section>
+
+    <section class="cf-surface" style="display: flex; flex-direction: column; gap: 14px;">
+        <div>
+            <h2 class="cf-section-title">Scenario Controls</h2>
+            <p class="cf-section-caption">Drag sliders to recalculate cash runway instantly</p>
+        </div>
+
+        <Slider TValue="double" Label="Annual Income Growth (%)" Min="-10" Max="30" Step="1" ShowValue="true"
+                Value="@Store.Data.Forecast.IncomeGrowthPercent" ValueChanged="v => { Store.Data.Forecast.IncomeGrowthPercent = v; Store.NotifyChanged(); }" />
+
+        <Slider TValue="double" Label="Discretionary Spend Reduction (%)" Min="0" Max="40" Step="2" ShowValue="true"
+                Value="@Store.Data.Forecast.DiscretionaryCutPercent" ValueChanged="v => { Store.Data.Forecast.DiscretionaryCutPercent = v; Store.NotifyChanged(); }" />
+
+        <Slider TValue="double" Label="Extra Monthly Savings Sweep ($)" Min="0" Max="2500" Step="100" ShowValue="true"
+                Value="@Store.Data.Forecast.MonthlySavingsBoost" ValueChanged="v => { Store.Data.Forecast.MonthlySavingsBoost = v; Store.NotifyChanged(); }" />
+
+        <Slider TValue="double" Label="Treasury Annual Yield (%)" Min="0" Max="12" Step="0.5" ShowValue="true"
+                Value="@Store.Data.Forecast.AnnualYieldPercent" ValueChanged="v => { Store.Data.Forecast.AnnualYieldPercent = v; Store.NotifyChanged(); }" />
+
+        <Switch Value="@Store.Data.Forecast.IncludeSeasonalBuffer"
+                ValueChanged="v => { Store.Data.Forecast.IncludeSeasonalBuffer = v; Store.NotifyChanged(); }"
+                Label="Include semi-annual seasonal buffer ($950 in Jun & Dec)" />
+
+        <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--colorNeutralStroke2, #e0e0e0);">
+            <div>
+                <div class="cf-kpi-label">Projected Runway</div>
+                <div style="font-size: 22px; font-weight: 700;">@runway @L.T("Common.Months")</div>
+            </div>
+            <Gauge Value="@runway" Min="0" Max="36" StartAngle="135" EndAngle="45" Radius="38" Style="width: 120px; height: 95px;" />
+        </div>
+    </section>
+</div>
+
+@code {
+    protected override void OnInitialized() { Store.Changed += OnStateChanged; L.Changed += OnStateChanged; }
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task ResetParams()
+    {
+        Store.Data.Forecast = new ForecastParameters();
+        await Store.SaveAsync();
+        _ = ToastService.ShowAsync("Forecast parameters reset", c => c.SetIntend(ToastIntend.Info));
+    }
+
+    public void Dispose() { Store.Changed -= OnStateChanged; L.Changed -= OnStateChanged; }
+}

@@ -1,0 +1,18 @@
+<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>Not found · Bluent Cashflow Studio</PageTitle>
+        <LayoutView Layout="@typeof(MainLayout)">
+            <div class="cf-surface">
+                <h1 class="cf-page-title">Page not found</h1>
+                <p class="cf-page-subtitle">The requested view does not exist in this workspace.</p>
+                <div style="margin-top: 12px;">
+                    <Button Text="Return to Overview" Appearance="ButtonAppearance.Primary" Href="/" />
+                </div>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

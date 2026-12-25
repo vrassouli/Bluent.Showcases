@@ -1,0 +1,160 @@
+@inject CashflowStore Store
+
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 16px;">
+    <RadioGroup @bind-Value="_model.Kind" Label="Transaction Type" Orientation="Orientation.Horizontal">
+        <Radio Value="TransactionKind.Expense" Label="Expense" />
+        <Radio Value="TransactionKind.Income" Label="Income" />
+        <Radio Value="TransactionKind.Transfer" Label="Transfer" />
+    </RadioGroup>
+
+    <div class="cf-field-group">
+        <Label Text="Description" />
+        <TextField @bind-Value="_model.Description" placeholder="e.g., Cloud Hosting Renewal" />
+    </div>
+
+    <div class="cf-field-group">
+        <Label Text="Counterparty / Merchant" />
+        <TextField @bind-Value="_model.Counterparty" placeholder="e.g., Microsoft Azure" />
+    </div>
+
+    <div class="cf-grid-equal">
+        <div class="cf-field-group">
+            <Label Text="Amount (USD)" />
+            <NumericField TValue="decimal" @bind-Value="_model.Amount" Min="0m" Step="10m" />
+        </div>
+        <div class="cf-field-group">
+            <Label Text="Category" />
+            <SelectField @bind-Value="_model.Category">
+                @foreach (var cat in _categories)
+                {
+                    <option value="@cat">@cat</option>
+                }
+            </SelectField>
+        </div>
+    </div>
+
+    <div class="cf-grid-equal">
+        <div class="cf-field-group">
+            <Label Text="Date" />
+            <DateField TValue="DateTime" @bind-Value="_model.Date" />
+        </div>
+        <div class="cf-field-group">
+            <Label Text="Time" />
+            <TimeField TValue="TimeOnly" @bind-Value="_model.Time" />
+        </div>
+    </div>
+
+    <div class="cf-grid-equal">
+        <div class="cf-field-group">
+            <Label Text="Account" />
+            <SelectField @bind-Value="_model.AccountId">
+                @foreach (var acc in Store.Data.Accounts)
+                {
+                    <option value="@acc.Id">@acc.Name</option>
+                }
+            </SelectField>
+        </div>
+        <div class="cf-field-group">
+            <Label Text="Reference / Card Mask" />
+            <MaskedField @bind-Value="_model.ReferenceCode" Mask="0000-0000" />
+        </div>
+    </div>
+
+    <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+        <Checkbox @bind-Value="_model.IsCleared" Label="Cleared / Reconciled" />
+        <Checkbox @bind-Value="_model.IsRecurring" Label="Recurring monthly" />
+    </div>
+
+    <div class="cf-field-group">
+        <Label Text="Receipt Attachment (local metadata only)" />
+        <FileSelect Text="Attach receipt" Accept=".pdf,.png,.jpg,.jpeg" ShowFileInfo AllowRemove OnFileSelected="OnReceiptSelected" />
+        @if (!string.IsNullOrWhiteSpace(_model.ReceiptFileName))
+        {
+            <span class="cf-muted" style="font-size: 12px;">Attached: @_model.ReceiptFileName</span>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_validationError))
+    {
+        <MessageBar Type="MessageBarType.Danger">@_validationError</MessageBar>
+    }
+
+    <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--colorNeutralStroke2, #e0e0e0);">
+        <Button Text="Cancel" OnClick="Cancel" />
+        <Button Text="Save Transaction" Appearance="ButtonAppearance.Primary" Icon="@FluentIcons.Save" OnClick="Save" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Drawer? Drawer { get; set; }
+    [Parameter] public TransactionRecord? Existing { get; set; }
+
+    private TransactionRecord _model = new();
+    private string? _validationError;
+
+    private readonly string[] _categories =
+    [
+        "Client Revenue", "Subscriptions", "Housing & Office", "Cloud & Infra",
+        "Software SaaS", "Marketing", "Travel & Dining", "Utilities", "Operations"
+    ];
+
+    protected override void OnInitialized()
+    {
+        if (Existing is not null)
+        {
+            _model = new TransactionRecord
+            {
+                Id = Existing.Id,
+                Date = Existing.Date,
+                Time = Existing.Time,
+                Description = Existing.Description,
+                Counterparty = Existing.Counterparty,
+                Kind = Existing.Kind,
+                Category = Existing.Category,
+                AccountId = Existing.AccountId,
+                Amount = Existing.Amount,
+                ReferenceCode = Existing.ReferenceCode,
+                IsRecurring = Existing.IsRecurring,
+                IsCleared = Existing.IsCleared,
+                ReceiptFileName = Existing.ReceiptFileName,
+                Notes = Existing.Notes
+            };
+        }
+        else
+        {
+            _model = new TransactionRecord
+            {
+                Date = DateTime.Today,
+                Time = TimeOnly.FromDateTime(DateTime.Now),
+                Kind = TransactionKind.Expense,
+                Category = "Operations",
+                AccountId = Store.Data.Accounts.FirstOrDefault()?.Id ?? "acc-checking",
+                Amount = 250m,
+                ReferenceCode = "4532-1029",
+                IsCleared = true
+            };
+        }
+    }
+
+    private void OnReceiptSelected(SelectedFile file)
+    {
+        _model.ReceiptFileName = file.File.Name;
+    }
+
+    private void Save()
+    {
+        if (string.IsNullOrWhiteSpace(_model.Description))
+        {
+            _validationError = "Please enter a transaction description.";
+            return;
+        }
+        if (_model.Amount <= 0)
+        {
+            _validationError = "Amount must be greater than zero.";
+            return;
+        }
+        Drawer?.Close(_model);
+    }
+
+    private void Cancel() => Drawer?.Close(null);
+}

@@ -1,0 +1,143 @@
+@page "/money-flow"
+@implements IDisposable
+@using Bluent.UI.Diagrams.Elements
+@using Bluent.UI.Diagrams.Tools
+@using Bluent.UI.Diagrams.Tools.Drawings.Diagram
+@inject CashflowStore Store
+@inject LocalizationService L
+@inject IToastService ToastService
+
+<PageTitle>@L.T("Nav.MoneyFlow") · @L.T("AppName")</PageTitle>
+
+<div class="cf-page-header">
+    <div>
+        <h1 class="cf-page-title">@L.T("Flow.Title")</h1>
+        <p class="cf-page-subtitle">@L.T("Flow.Subtitle")</p>
+    </div>
+    <Button Text="Save Flow Notes" Icon="@FluentIcons.Save" Appearance="ButtonAppearance.Primary" OnClick="SaveFlow" />
+</div>
+
+<div class="cf-diagram-workspace">
+    <div class="cf-diagram-canvas-box">
+        <div style="padding: 8px 12px; border-bottom: 1px solid var(--colorNeutralStroke2, #e0e0e0);">
+            <Toolbar>
+                <ToolbarButton Icon="@FluentIcons.Cursor" Tooltip="Pointer" Toggled="@(_tool is null)" OnClick="SelectPointer" aria-label="Pointer tool" />
+                <ToolbarButton Icon="@FluentIcons.RectangleLandscape" Tooltip="Add Account Node" Toggled="@(_tool is DrawRectangleNodeTool)" OnClick="SelectRectTool" aria-label="Add rectangle node" />
+                <ToolbarButton Icon="@FluentIcons.Circle" Tooltip="Add Source/Goal Node" Toggled="@(_tool is DrawCircleNodeTool)" OnClick="SelectCircleTool" aria-label="Add circle node" />
+                <ToolbarButton Icon="@FluentIcons.ArrowFlowDiagonalUpRight" Tooltip="Connect Flow" Toggled="@(_tool is DrawDiagramConnectorTool)" OnClick="SelectConnectorTool" aria-label="Connector tool" />
+                <ToolbarDivider />
+                <ToolbarButton Icon="@FluentIcons.ArrowUndo" Tooltip="Undo Canvas" OnClick="UndoCanvas" disabled="@(!_diagramCommands.CanUndo)" aria-label="Undo canvas" />
+                <ToolbarButton Icon="@FluentIcons.ArrowRedo" Tooltip="Redo Canvas" OnClick="RedoCanvas" disabled="@(!_diagramCommands.CanRedo)" aria-label="Redo canvas" />
+            </Toolbar>
+        </div>
+
+        <Diagram @ref="_diagram"
+                 Class="flex-fill"
+                 Style="height: 460px; width: 100%;"
+                 aria-label="Interactive money flow diagram"
+                 Tool="@_tool"
+                 CommandManager="@_diagramCommands"
+                 OnToolOperationCompleted="OnToolCompleted"
+                 OnSelectionChanged="OnSelectionChanged"
+                 Selection="Bluent.Core.SelectionMode.Single"
+                 AllowDrag="true"
+                 AllowPan="true"
+                 AllowScale="true"
+                 AllowDelete="true">
+            <Defs>
+                <pattern id="cf-grid-dots" patternUnits="userSpaceOnUse" width="16" height="16">
+                    <circle cx="1" cy="1" r="0.8" fill="var(--colorNeutralStroke2, #d1d1d1)" />
+                </pattern>
+            </Defs>
+            <ChildContent>
+                <rect width="100%" height="100%" fill="url(#cf-grid-dots)" />
+            </ChildContent>
+        </Diagram>
+    </div>
+
+    <aside class="cf-surface" style="display: flex; flex-direction: column; gap: 12px;">
+        <div>
+            <h2 class="cf-section-title">Node Inspector</h2>
+            <p class="cf-section-caption">Select a flow bucket below to inspect with PropertyEditor</p>
+        </div>
+
+        <div class="cf-field-group">
+            <Label Text="Active Flow Bucket" />
+            <SelectField @bind-Value="_selectedNodeName">
+                @foreach (var n in Store.Data.FlowNodes)
+                {
+                    <option value="@n.Name">@n.Name (@n.AllocationPercent%)</option>
+                }
+            </SelectField>
+        </div>
+
+        @if (SelectedNode is not null)
+        {
+            <PropertyEditor Object="@SelectedNode"
+                            EditorRootObject="@SelectedNode"
+                            Categorize="true"
+                            LabelWidth="120"
+                            CommandManager="@_propCommands"
+                            PropertyUpdated="OnPropertyUpdated" />
+        }
+
+        <div class="cf-muted" style="font-size: 12px; margin-top: auto;">
+            Canvas selection: @_canvasStatus
+        </div>
+    </aside>
+</div>
+
+@code {
+    private Diagram? _diagram;
+    private readonly CommandManager _diagramCommands = new();
+    private readonly CommandManager _propCommands = new();
+    private IDiagramTool? _tool;
+    private string _selectedNodeName = string.Empty;
+    private string _canvasStatus = "Use the toolbar to draw or connect flow nodes.";
+
+    private MoneyFlowNodeModel? SelectedNode =>
+        Store.Data.FlowNodes.FirstOrDefault(n => n.Name == _selectedNodeName)
+        ?? Store.Data.FlowNodes.FirstOrDefault();
+
+    protected override void OnInitialized()
+    {
+        _selectedNodeName = Store.Data.FlowNodes.FirstOrDefault()?.Name ?? string.Empty;
+        _diagramCommands.CommandExecuted += OnDiagramCommand;
+        Store.Changed += OnStateChanged;
+        L.Changed += OnStateChanged;
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+    private void OnDiagramCommand(object? sender, EventArgs e) => InvokeAsync(StateHasChanged);
+
+    private void SelectPointer() => _tool = null;
+    private void SelectRectTool() => _tool = new DrawRectangleNodeTool();
+    private void SelectCircleTool() => _tool = new DrawCircleNodeTool();
+    private void SelectConnectorTool() => _tool = new DrawDiagramConnectorTool();
+    private void OnToolCompleted() => _tool = null;
+
+    private Task OnSelectionChanged(IEnumerable<IDrawingShape> shapes)
+    {
+        var count = shapes.Count();
+        _canvasStatus = count == 0 ? "No canvas shape selected." : $"{count} shape(s) selected on canvas.";
+        return Task.CompletedTask;
+    }
+
+    private void UndoCanvas() { if (_diagramCommands.CanUndo) _diagramCommands.Undo(); }
+    private void RedoCanvas() { if (_diagramCommands.CanRedo) _diagramCommands.Redo(); }
+
+    private void OnPropertyUpdated() => Store.NotifyChanged();
+
+    private async Task SaveFlow()
+    {
+        await Store.SaveAsync();
+        _ = ToastService.ShowAsync("Money flow policy saved", c => c.SetIntend(ToastIntend.Success));
+    }
+
+    public void Dispose()
+    {
+        _diagramCommands.CommandExecuted -= OnDiagramCommand;
+        Store.Changed -= OnStateChanged;
+        L.Changed -= OnStateChanged;
+    }
+}

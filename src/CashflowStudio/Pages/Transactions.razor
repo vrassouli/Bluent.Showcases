@@ -1,0 +1,204 @@
+@page "/transactions"
+@implements IDisposable
+@inject CashflowStore Store
+@inject LocalizationService L
+@inject IDrawerService DrawerService
+@inject IDialogService DialogService
+@inject IToastService ToastService
+@inject IJSRuntime Js
+
+<PageTitle>@L.T("Nav.Transactions") · @L.T("AppName")</PageTitle>
+
+<div class="cf-page-header">
+    <div>
+        <h1 class="cf-page-title">@L.T("Tx.Title")</h1>
+        <p class="cf-page-subtitle">@L.T("Tx.Subtitle")</p>
+    </div>
+</div>
+
+<section class="cf-surface" style="padding: 12px 16px;">
+    <Toolbar>
+        <ToolbarButton Text="@L.T("Action.NewTx")" Icon="@FluentIcons.Add" Appearance="ToolbarButtonAppearance.Primary" OnClick="AddNew" />
+        <ToolbarDivider />
+        <ToolbarButton Text="Undo" Icon="@FluentIcons.ArrowUndo" OnClick="Undo" disabled="@(!Store.CanUndo)" />
+        <ToolbarButton Text="Redo" Icon="@FluentIcons.ArrowRedo" OnClick="Redo" disabled="@(!Store.CanRedo)" />
+        <ToolbarDivider />
+        <ToolbarButton Text="@L.T("Action.ExportCsv")" Icon="@FluentIcons.ArrowDownload" OnClick="ExportCsv" />
+        <ToolbarButton Text="@L.T("Common.ClearFilters")" Icon="@FluentIcons.FilterDismiss" OnClick="ClearFilters" />
+    </Toolbar>
+
+    <div class="cf-filter-row" style="margin-top: 12px;">
+        <div class="cf-field-group" style="flex: 1; min-width: 200px;">
+            <Label Text="Search description or merchant" />
+            <TextField @bind-Value="_search" placeholder="Filter ledger..." />
+        </div>
+
+        <div class="cf-field-group">
+            <Label Text="Type" />
+            <SelectField @bind-Value="_kindFilter">
+                <option value="All">All types</option>
+                <option value="Income">Income</option>
+                <option value="Expense">Expense</option>
+                <option value="Transfer">Transfer</option>
+            </SelectField>
+        </div>
+
+        <div class="cf-field-group">
+            <Label Text="Account" />
+            <SelectField @bind-Value="_accountFilter">
+                <option value="All">All accounts</option>
+                @foreach (var acc in Store.Data.Accounts)
+                {
+                    <option value="@acc.Id">@acc.Name</option>
+                }
+            </SelectField>
+        </div>
+
+        <div class="cf-field-group" style="min-width: 220px;">
+            <RangeSlider TValue="decimal" Label="Amount Range ($)" Min="0m" Max="10000m" Step="100m" ShowValue="true" @bind-Value="_amountRange" />
+        </div>
+
+        <Button Text="Apply" Appearance="ButtonAppearance.Outline" OnClick="ApplyFiltersAsync" />
+    </div>
+
+    @if (HasActiveFilters)
+    {
+        <div class="cf-tag-row">
+            @if (!string.IsNullOrWhiteSpace(_search)) { <Tag Title="@($"Search: {_search}")" Dismissable="true" OnDismiss="ClearSearch" /> }
+            @if (_kindFilter != "All") { <Tag Title="@($"Type: {_kindFilter}")" Dismissable="true" OnDismiss="ClearKind" /> }
+            @if (_accountFilter != "All") { <Tag Title="@($"Account: {GetAccountName(_accountFilter)}")" Dismissable="true" OnDismiss="ClearAccount" /> }
+        </div>
+    }
+</section>
+
+<section class="cf-surface" style="padding: 0; overflow: hidden;">
+    <DataGrid @ref="_grid" TItem="TransactionRecord" ItemsProvider="LoadPageAsync" RowSize="46" Style="height: 430px;" aria-label="Transactions ledger">
+        <Columns>
+            <DataGridColumn TItem="TransactionRecord" Header="Description" Field="x => x.Description" Width="230" Frozen="true" Sortable="true" SortDirection="@(_sortBy == "Description" ? _sortDir : DataGridSortDirection.None)" OnSort='d => OnSortAsync("Description", d)' />
+            <DataGridColumn TItem="TransactionRecord" Header="Date" Field="x => x.Date" Width="115" Sortable="true" SortDirection="@(_sortBy == "Date" ? _sortDir : DataGridSortDirection.None)" OnSort='d => OnSortAsync("Date", d)'>
+                <ChildContent Context="tx">@tx.Date.ToString("yyyy-MM-dd")</ChildContent>
+            </DataGridColumn>
+            <DataGridColumn TItem="TransactionRecord" Header="Counterparty" Field="x => x.Counterparty" Width="170" />
+            <DataGridColumn TItem="TransactionRecord" Header="Category" Field="x => x.Category" Width="140">
+                <ChildContent Context="tx"><Badge Text="@tx.Category" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative" /></ChildContent>
+            </DataGridColumn>
+            <DataGridColumn TItem="TransactionRecord" Header="Account" Width="155">
+                <ChildContent Context="tx"><span>@GetAccountName(tx.AccountId)</span></ChildContent>
+            </DataGridColumn>
+            <DataGridColumn TItem="TransactionRecord" Header="Amount" Field="x => x.Amount" Width="125" Sortable="true" SortDirection="@(_sortBy == "Amount" ? _sortDir : DataGridSortDirection.None)" OnSort='d => OnSortAsync("Amount", d)'>
+                <ChildContent Context="tx">
+                    <span class="@(tx.Kind == TransactionKind.Income ? "cf-positive" : tx.Kind == TransactionKind.Expense ? "cf-negative" : "")" style="font-weight: 600;">
+                        @Store.FormatMoney(tx.SignedAmount, showSign: true)
+                    </span>
+                </ChildContent>
+            </DataGridColumn>
+            <DataGridColumn TItem="TransactionRecord" Header="Ref" Field="x => x.ReferenceCode" Width="110" />
+            <DataGridColumn TItem="TransactionRecord" Header="Status" Width="105">
+                <ChildContent Context="tx">
+                    <Badge Text="@(tx.IsCleared ? "Cleared" : "Pending")" Appearance="BadgeAppearance.Tint" Color="@(tx.IsCleared ? BadgeColor.Success : BadgeColor.Warning)" />
+                </ChildContent>
+            </DataGridColumn>
+            <DataGridColumn TItem="TransactionRecord" Header="Actions" Width="110">
+                <ChildContent Context="tx">
+                    <div style="display: flex; gap: 4px;">
+                        <Button Icon="@FluentIcons.Edit" Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" aria-label="Edit transaction" OnClick="() => EditRow(tx)" />
+                        <Button Icon="@FluentIcons.Delete" Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" aria-label="Delete transaction" OnClick="() => DeleteRow(tx)" />
+                    </div>
+                </ChildContent>
+            </DataGridColumn>
+        </Columns>
+    </DataGrid>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-top: 1px solid var(--colorNeutralStroke2, #e0e0e0); flex-wrap: wrap; gap: 10px;">
+        <span class="cf-muted" style="font-size: 12px;">Showing @FilteredItems.Count transaction(s) · Page @_page of @TotalPages</span>
+        <DataPager PageCount="@TotalPages" Page="@_page" PageChanged="OnPageChangedAsync" ShowFirstPage="true" ShowLastPage="true" />
+    </div>
+</section>
+
+@code {
+    private const int PageSize = 10;
+    private DataGrid<TransactionRecord>? _grid;
+    private string? _search;
+    private string _kindFilter = "All";
+    private string _accountFilter = "All";
+    private ValueRange<decimal>? _amountRange = new(0m, 10000m);
+    private int _page = 1;
+    private string _sortBy = "Date";
+    private DataGridSortDirection _sortDir = DataGridSortDirection.Descending;
+
+    private bool HasActiveFilters => !string.IsNullOrWhiteSpace(_search) || _kindFilter != "All" || _accountFilter != "All";
+
+    private List<TransactionRecord> FilteredItems
+    {
+        get
+        {
+            IEnumerable<TransactionRecord> q = Store.Data.Transactions;
+            if (!string.IsNullOrWhiteSpace(_search))
+                q = q.Where(x => x.Description.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                              || x.Counterparty.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                              || x.Category.Contains(_search, StringComparison.OrdinalIgnoreCase));
+            if (_kindFilter != "All" && Enum.TryParse<TransactionKind>(_kindFilter, out var k))
+                q = q.Where(x => x.Kind == k);
+            if (_accountFilter != "All")
+                q = q.Where(x => x.AccountId == _accountFilter);
+            if (_amountRange is not null)
+                q = q.Where(x => x.Amount >= _amountRange.Min && x.Amount <= _amountRange.Max);
+
+            q = (_sortBy, _sortDir) switch
+            {
+                ("Description", DataGridSortDirection.Ascending) => q.OrderBy(x => x.Description),
+                ("Description", DataGridSortDirection.Descending) => q.OrderByDescending(x => x.Description),
+                ("Amount", DataGridSortDirection.Ascending) => q.OrderBy(x => x.Amount),
+                ("Amount", DataGridSortDirection.Descending) => q.OrderByDescending(x => x.Amount),
+                ("Date", DataGridSortDirection.Ascending) => q.OrderBy(x => x.Date),
+                _ => q.OrderByDescending(x => x.Date)
+            };
+            return q.ToList();
+        }
+    }
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredItems.Count / (double)PageSize));
+
+    protected override void OnInitialized() { Store.Changed += OnStoreChanged; L.Changed += OnStoreChanged; }
+    private void OnStoreChanged() => _ = InvokeAsync(async () => { if (_grid is not null) await _grid.RefreshAsync(); StateHasChanged(); });
+
+    private ValueTask<ItemsProviderResult<TransactionRecord>> LoadPageAsync(ItemsProviderRequest request)
+    {
+        var all = FilteredItems;
+        var pageItems = all.Skip((_page - 1) * PageSize).Take(PageSize).ToList();
+        return ValueTask.FromResult(new ItemsProviderResult<TransactionRecord>(pageItems, pageItems.Count));
+    }
+
+    private async Task ApplyFiltersAsync() { _page = 1; if (_grid is not null) await _grid.RefreshAsync(); }
+    private async Task ClearFilters() { _search = null; _kindFilter = "All"; _accountFilter = "All"; _amountRange = new(0m, 10000m); await ApplyFiltersAsync(); }
+    private Task ClearSearch() { _search = null; return ApplyFiltersAsync(); }
+    private Task ClearKind() { _kindFilter = "All"; return ApplyFiltersAsync(); }
+    private Task ClearAccount() { _accountFilter = "All"; return ApplyFiltersAsync(); }
+
+    private async Task OnPageChangedAsync(int newPage) { _page = Math.Clamp(newPage, 1, TotalPages); if (_grid is not null) await _grid.RefreshAsync(); }
+    private async Task OnSortAsync(string column, DataGridSortDirection direction) { _sortBy = column; _sortDir = direction == DataGridSortDirection.None ? DataGridSortDirection.Descending : direction; if (_grid is not null) await _grid.RefreshAsync(); }
+    private string GetAccountName(string id) => Store.Data.Accounts.FirstOrDefault(a => a.Id == id)?.Name ?? id;
+
+    private async Task AddNew()
+    {
+        var result = await DrawerService.ShowAsync<TransactionDrawer>("Record Transaction", null, cfg => cfg.SetPosition(DrawerPosition.End).SetSize(DrawerSize.Medium).SetModal(true));
+        if (result is TransactionRecord record) { await Store.UpsertTransactionAsync(record); _ = ToastService.ShowAsync("Transaction added", c => c.SetMessage(record.Description).SetIntend(ToastIntend.Success)); }
+    }
+
+    private async Task EditRow(TransactionRecord row)
+    {
+        var result = await DrawerService.ShowAsync<TransactionDrawer>("Edit Transaction", new Dictionary<string, object?> { ["Existing"] = row }, cfg => cfg.SetPosition(DrawerPosition.End).SetSize(DrawerSize.Medium).SetModal(true));
+        if (result is TransactionRecord updated) { await Store.UpsertTransactionAsync(updated); _ = ToastService.ShowAsync("Transaction updated", c => c.SetMessage(updated.Description).SetIntend(ToastIntend.Success)); }
+    }
+
+    private async Task DeleteRow(TransactionRecord row)
+    {
+        var confirm = await DialogService.ShowMessageBoxAsync("Delete Transaction", $"Remove '{row.Description}' ({Store.FormatMoney(row.Amount)})?", MessageBoxButton.Yes | MessageBoxButton.No, MessageBoxButton.No);
+        if (confirm == MessageBoxResult.Yes) { await Store.DeleteTransactionAsync(row.Id); _ = ToastService.ShowAsync("Transaction deleted", c => c.SetMessage("Use Undo to restore.").SetIntend(ToastIntend.Warning)); }
+    }
+
+    private async Task Undo() { await Store.UndoAsync(); _ = ToastService.ShowAsync("Reverted last change", c => c.SetIntend(ToastIntend.Info)); }
+    private async Task Redo() { await Store.RedoAsync(); _ = ToastService.ShowAsync("Reapplied change", c => c.SetIntend(ToastIntend.Info)); }
+    private async Task ExportCsv() { await Js.InvokeVoidAsync("cashflowStorage.downloadTextFile", $"cashflow-ledger-{DateTime.Today:yyyyMMdd}.csv", Store.ExportTransactionsCsv(), "text/csv;charset=utf-8"); _ = ToastService.ShowAsync("CSV exported", c => c.SetIntend(ToastIntend.Success)); }
+    public void Dispose() { Store.Changed -= OnStoreChanged; L.Changed -= OnStoreChanged; }
+}
