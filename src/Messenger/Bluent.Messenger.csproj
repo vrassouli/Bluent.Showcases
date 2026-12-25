@@ -12,9 +12,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" PrivateAssets="all" />
-    <PackageReference Include="Bluent.UI.Core" Version="3.0.0-beta.3" />
-    <PackageReference Include="Bluent.UI" Version="3.0.0-beta.3" />
-    <PackageReference Include="Bluent.UI.Utilities" Version="3.0.0-beta.3" />
+    <PackageReference Include="Bluent.UI.Core" Version="3.0.0-beta.4" />
+    <PackageReference Include="Bluent.UI" Version="3.0.0-beta.4" />
+    <PackageReference Include="Bluent.UI.Utilities" Version="3.0.0-beta.4" />
   </ItemGroup>
 
 </Project>
