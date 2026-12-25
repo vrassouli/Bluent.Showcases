@@ -51,15 +51,19 @@
         <div class="bm-rail-footer">
             <Popover>
                 <Trigger>
-                    <button type="button" class="bm-rail-btn" aria-label="@L.T("Header.ThemeColor")" title="@L.T("Header.ThemeColor")">
-                        <Icon Value="@FluentIcons.Color" />
-                    </button>
+                    <Button Icon="@FluentIcons.Color"
+                            Appearance="ButtonAppearance.Subtle"
+                            Class="bm-rail-popover-btn"
+                            title="@L.T("Header.ThemeColor")"
+                            aria-label="@L.T("Header.ThemeColor")" />
                 </Trigger>
                 <Surface>
                     <div class="bm-swatch-grid">
                         @foreach (var item in _brandThemes)
                         {
-                            <button type="button" class="bm-swatch-btn" @onclick="() => ApplyBrandTheme(item.Key)">
+                            <button type="button"
+                                    class="bm-swatch-btn @(Store.BrandTheme == item.Key ? "selected" : "")"
+                                    @onclick="() => ApplyBrandTheme(item.Key)">
                                 <span class="bm-swatch-dot" style="background-color: @item.Hex"></span>
                                 <span>@item.Name</span>
                             </button>
@@ -73,7 +77,7 @@
                     @onclick="ToggleThemeMode"
                     title="@L.T("Action.Dark")"
                     aria-label="@L.T("Action.Dark")">
-                <Icon Value="@(_isDarkTheme ? FluentIcons.WeatherSunny : FluentIcons.WeatherMoon)" />
+                <Icon Value="@(Store.IsDarkTheme ? FluentIcons.WeatherSunny : FluentIcons.WeatherMoon)" />
             </button>
 
             <button type="button"
@@ -86,12 +90,10 @@
 
             <Popover>
                 <Trigger>
-                    <button type="button" class="bm-rail-avatar" aria-label="My profile">
-                        <div class="bm-avatar-wrap">
-                            <Avatar Name="@L.Pick(Store.MyNameEn, Store.MyNameFa)" AutoColor Size="AvatarSize.Size32" />
-                            <span class="bm-presence-dot @PresenceClass(Store.MyStatus)"></span>
-                        </div>
-                    </button>
+                    <div class="bm-avatar-wrap bm-rail-avatar" role="button" tabindex="0" aria-label="My profile">
+                        <Avatar Name="@L.Pick(Store.MyNameEn, Store.MyNameFa)" AutoColor Size="AvatarSize.Size32" />
+                        <span class="bm-presence-dot @PresenceClass(Store.MyStatus)"></span>
+                    </div>
                 </Trigger>
                 <Surface>
                     <div class="bm-profile-pop">
@@ -129,7 +131,6 @@
 <AppBusyIndicator />
 
 @code {
-    private bool _isDarkTheme;
     private bool _initialized;
 
     private readonly (string Key, string Name, string Hex)[] _brandThemes =
@@ -158,13 +159,16 @@
             var savedMode = await Js.InvokeAsync<string?>("bluentMessenger.getItem", "bm_theme_mode");
             if (savedMode == "dark")
             {
-                _isDarkTheme = true;
+                Store.SetDarkTheme(true);
                 await Theme.SetThemeModeAsync("dark");
             }
 
             var savedBrand = await Js.InvokeAsync<string?>("bluentMessenger.getItem", "bm_theme_brand");
             if (!string.IsNullOrWhiteSpace(savedBrand))
+            {
+                Store.SetBrandTheme(savedBrand);
                 await Theme.SetThemeAsync(savedBrand);
+            }
 
             var savedLang = await Js.InvokeAsync<string?>("bluentMessenger.getItem", "bm_lang");
             if (savedLang == "fa")
@@ -190,14 +194,16 @@
 
     private async Task ToggleThemeMode()
     {
-        _isDarkTheme = !_isDarkTheme;
-        var mode = _isDarkTheme ? "dark" : "light";
+        var next = !Store.IsDarkTheme;
+        Store.SetDarkTheme(next);
+        var mode = next ? "dark" : "light";
         await Theme.SetThemeModeAsync(mode);
         await Js.InvokeVoidAsync("bluentMessenger.setItem", "bm_theme_mode", mode);
     }
 
     private async Task ApplyBrandTheme(string key)
     {
+        Store.SetBrandTheme(key);
         await Theme.SetThemeAsync(key);
         await Js.InvokeVoidAsync("bluentMessenger.setItem", "bm_theme_brand", key);
     }

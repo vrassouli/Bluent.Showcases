@@ -127,6 +127,15 @@ html, body {
     font-size: 18px;
 }
 
+.bm-rail-popover-btn {
+    min-width: 0 !important;
+    width: 40px !important;
+    height: 40px !important;
+    padding: 0 !important;
+    border-radius: 8px !important;
+    color: var(--colorNeutralForeground2, #424242);
+}
+
 .bm-rail-btn:hover {
     background: var(--colorNeutralBackground1Hover, rgba(0, 0, 0, 0.05));
     color: var(--colorNeutralForeground1, #242424);
@@ -1045,6 +1054,12 @@ html, body {
 }
 
 .bm-swatch-btn:hover { background: var(--colorNeutralBackground1Hover, #f0f0f0); }
+.bm-swatch-btn.selected {
+    border-color: var(--colorBrandStroke1, #0f6cbd);
+    background: var(--colorBrandBackground2, rgba(15, 108, 189, 0.12));
+    color: var(--colorBrandForeground1, #0f6cbd);
+    font-weight: 600;
+}
 .bm-swatch-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
 
 .bm-profile-pop {
@@ -1248,6 +1263,8 @@ html, body {
     flex-direction: column;
     gap: 14px;
     min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
 }
 
 .bm-settings-profile {
@@ -1257,14 +1274,42 @@ html, body {
     min-width: 0;
 }
 
+.bm-field-row {
+    width: 100%;
+    min-width: 0;
+    display: flex;
+}
+
+.bm-field-row > * {
+    width: 100%;
+    flex: 1 1 100%;
+    min-width: 0;
+}
+
 .bm-setting-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 12px;
     padding-top: 10px;
     border-top: 1px solid var(--colorNeutralStroke3, #ececec);
     min-width: 0;
+    max-width: 100%;
+}
+
+.bm-setting-row > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.bm-setting-row .bm-item-title,
+.bm-setting-row .bm-item-sub {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.bm-setting-row > :last-child {
+    flex-shrink: 0;
 }
 
 .bm-setting-row:first-of-type {
@@ -1276,6 +1321,7 @@ html, body {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    width: 100%;
 }
 
 .bm-tag-cloud {
@@ -1413,6 +1459,10 @@ html, body {
         width: 36px;
         height: 36px;
     }
+    .bm-rail-popover-btn {
+        width: 36px !important;
+        height: 36px !important;
+    }
     .bm-brand-mark {
         width: 32px;
         height: 32px;
@@ -1436,6 +1486,7 @@ html, body {
     .bm-composer-box { gap: 4px; padding: 4px 6px; }
     .bm-msg-row { max-width: 92%; }
     .bm-subpage { padding: 14px 12px 28px; }
+    .bm-settings-card { padding: 14px; }
     .bm-contacts-search { max-width: none; }
 }
 

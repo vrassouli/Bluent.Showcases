@@ -28,7 +28,7 @@
                     <Avatar Name="@L.Pick(Store.MyNameEn, Store.MyNameFa)" AutoColor Size="AvatarSize.Size64" />
                     <span class="bm-presence-dot @PresenceClass(Store.MyStatus)"></span>
                 </div>
-                <div style="flex: 1; display: flex; flex-direction: column; gap: 10px;">
+                <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px;">
                     <div class="bm-item-title" style="font-size: 16px;">@L.Pick(Store.MyNameEn, Store.MyNameFa)</div>
                     <div class="bm-item-sub">@Store.MyHandle</div>
                     <div class="bm-field-row">
@@ -36,6 +36,7 @@
                                    ValueChanged="UpdateStatusNote"
                                    BindValueEvent="oninput"
                                    Placeholder="@L.T("Settings.StatusNote")"
+                                   Style="width: 100%;"
                                    aria-label="@L.T("Settings.StatusNote")" />
                     </div>
                 </div>
@@ -49,7 +50,9 @@
                     <div class="bm-item-title">@L.T("Settings.ThemeMode")</div>
                     <div class="bm-item-sub">Light / Dark Fluent 2 surface tokens</div>
                 </div>
-                <Switch @bind-Value="IsDark" aria-label="@L.T("Settings.ThemeMode")" />
+                <Switch Value="@Store.IsDarkTheme"
+                        ValueChanged="OnDarkModeChanged"
+                        aria-label="@L.T("Settings.ThemeMode")" />
             </div>
 
             <div class="bm-setting-row">
@@ -79,7 +82,9 @@
                 <div class="bm-accent-row">
                     @foreach (var item in _brandThemes)
                     {
-                        <button type="button" class="bm-swatch-btn" @onclick="() => ApplyBrand(item.Key)">
+                        <button type="button"
+                                class="bm-swatch-btn @(Store.BrandTheme == item.Key ? "selected" : "")"
+                                @onclick="() => ApplyBrand(item.Key)">
                             <span class="bm-swatch-dot" style="background-color: @item.Hex"></span>
                             <span>@item.Name</span>
                         </button>
@@ -123,8 +128,6 @@
 </div>
 
 @code {
-    private bool _isDark;
-
     private readonly (string Key, string Name, string Hex)[] _brandThemes =
     [
         ("default", "Fluent Blue", "#0F6CBD"),
@@ -142,42 +145,24 @@
         "IBluentTheme (Light/Dark/Brand/RTL)"
     ];
 
-    private bool IsDark
-    {
-        get => _isDark;
-        set
-        {
-            if (_isDark == value) return;
-            _isDark = value;
-            _ = ApplyModeAsync();
-        }
-    }
-
     protected override void OnInitialized()
     {
         L.Changed += OnStateChanged;
         Store.Changed += OnStateChanged;
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private async Task OnDarkModeChanged(bool value)
     {
-        if (firstRender)
-        {
-            var saved = await Js.InvokeAsync<string?>("bluentMessenger.getItem", "bm_theme_mode");
-            _isDark = saved == "dark";
-            StateHasChanged();
-        }
-    }
-
-    private async Task ApplyModeAsync()
-    {
-        var mode = _isDark ? "dark" : "light";
+        if (Store.IsDarkTheme == value) return;
+        Store.SetDarkTheme(value);
+        var mode = value ? "dark" : "light";
         await Theme.SetThemeModeAsync(mode);
         await Js.InvokeVoidAsync("bluentMessenger.setItem", "bm_theme_mode", mode);
     }
 
     private async Task ApplyBrand(string key)
     {
+        Store.SetBrandTheme(key);
         await Theme.SetThemeAsync(key);
         await Js.InvokeVoidAsync("bluentMessenger.setItem", "bm_theme_brand", key);
         _ = ToastService.ShowAsync(L.T("Toast.Saved"), c => c.SetIntend(ToastIntend.Success));

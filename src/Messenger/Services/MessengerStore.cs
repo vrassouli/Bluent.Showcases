@@ -24,6 +24,8 @@ public class MessengerStore
     public bool TypingIndicators { get; set; } = true;
     public bool EnterToSend { get; set; } = true;
     public bool CompactChatList { get; set; }
+    public bool IsDarkTheme { get; private set; }
+    public string BrandTheme { get; private set; } = "default";
     public bool ShowDetailsPane { get; set; }
     public bool ShowRoomParticipantsPane { get; set; }
     public bool DetailsPaneInitialized { get; set; }
@@ -32,6 +34,20 @@ public class MessengerStore
     public MessengerStore()
     {
         SeedDummyData();
+    }
+
+    public void SetDarkTheme(bool isDark)
+    {
+        if (IsDarkTheme == isDark) return;
+        IsDarkTheme = isDark;
+        Changed?.Invoke();
+    }
+
+    public void SetBrandTheme(string brandKey)
+    {
+        if (string.IsNullOrWhiteSpace(brandKey) || BrandTheme == brandKey) return;
+        BrandTheme = brandKey;
+        Changed?.Invoke();
     }
 
     public ChatConversation? SelectedConversation =>
