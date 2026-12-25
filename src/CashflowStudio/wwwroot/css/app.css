@@ -181,3 +181,26 @@ html, body {
 
 .cf-header-start > *, .cf-header-end > * { white-space: nowrap; flex-shrink: 0; }
 .cf-breadcrumb-bar { margin-bottom: -8px; }
+
+/* Workaround for Bluent 3.0.0-beta.1 NavList compact vertical text-wrapping bug */
+.bui-nav-list.compact .bui-nav-item .content .text {
+    overflow: hidden;
+    white-space: nowrap;
+    max-height: 0;
+}
+
+.cf-sidebar-backdrop {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .cf-sidebar-backdrop {
+        display: block;
+        position: fixed;
+        top: var(--cf-header-height);
+        inset-inline: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.28);
+        z-index: 25;
+    }
+}

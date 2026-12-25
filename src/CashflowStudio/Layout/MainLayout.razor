@@ -80,6 +80,10 @@
     </header>
 
     <div class="cf-body">
+        @if (_sidebarExpanded)
+        {
+            <div class="cf-sidebar-backdrop" @onclick="CloseSidebarMobile"></div>
+        }
         <aside class="cf-sidebar @(_sidebarExpanded ? "" : "collapsed")">
             <NavList Compact="@(!_sidebarExpanded)">
                 <NavItem Text="@L.T("Nav.Overview")" Icon="@FluentIcons.Home" Href="./" Match="NavLinkMatch.All" />
@@ -201,7 +205,28 @@
         }
     }
 
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => StateHasChanged();
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _ = CollapseSidebarIfMobileAsync();
+        StateHasChanged();
+    }
+
+    private async Task CollapseSidebarIfMobileAsync()
+    {
+        if (!_sidebarExpanded) return;
+        try
+        {
+            var narrow = await Js.InvokeAsync<bool>("cashflowStorage.isNarrowViewport");
+            if (narrow && _sidebarExpanded)
+            {
+                _sidebarExpanded = false;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch { }
+    }
+
+    private void CloseSidebarMobile() => _sidebarExpanded = false;
     private void OnStateChanged() => InvokeAsync(StateHasChanged);
     private void ToggleSidebar() => _sidebarExpanded = !_sidebarExpanded;
 
