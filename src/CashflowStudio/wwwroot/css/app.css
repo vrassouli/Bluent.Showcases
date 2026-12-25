@@ -182,12 +182,6 @@ html, body {
 .cf-header-start > *, .cf-header-end > * { white-space: nowrap; flex-shrink: 0; }
 .cf-breadcrumb-bar { margin-bottom: -8px; }
 
-/* Workaround for Bluent 3.0.0-beta.1 NavList compact vertical text-wrapping bug */
-.bui-nav-list.compact .bui-nav-item .content .text {
-    overflow: hidden;
-    white-space: nowrap;
-    max-height: 0;
-}
 
 .cf-sidebar-backdrop {
     display: none;
@@ -203,9 +197,4 @@ html, body {
         background: rgba(0, 0, 0, 0.28);
         z-index: 25;
     }
-}
-/* Workaround for Bluent 3.0.0-beta.1 ActionCard nav-icon missing RTL mirror (https://github.com/vrassouli/Bluent/issues/752) */
-[dir="rtl"] .bui-action-card > .header > .header-primary > .nav-icon,
-.rtl .bui-action-card > .header > .header-primary > .nav-icon {
-    transform: scaleX(-1);
 }
