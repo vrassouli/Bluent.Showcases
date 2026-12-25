@@ -55,7 +55,7 @@
         </div>
 
         <div class="cf-field-group" style="min-width: 220px;">
-            <RangeSlider TValue="decimal" Label="Amount Range ($)" Min="0m" Max="10000m" Step="100m" ShowValue="true" @bind-Value="_amountRange" />
+            <RangeSlider TValue="int" Label="Amount Range ($)" Min="0" Max="10000" Step="100" ShowValue="true" @bind-Value="_amountRange" />
         </div>
 
         <Button Text="Apply" Appearance="ButtonAppearance.Outline" OnClick="ApplyFiltersAsync" />
@@ -121,7 +121,7 @@
     private string? _search;
     private string _kindFilter = "All";
     private string _accountFilter = "All";
-    private ValueRange<decimal>? _amountRange = new(0m, 10000m);
+    private ValueRange<int>? _amountRange = new(0, 10000);
     private int _page = 1;
     private string _sortBy = "Date";
     private DataGridSortDirection _sortDir = DataGridSortDirection.Descending;
@@ -170,7 +170,7 @@
     }
 
     private async Task ApplyFiltersAsync() { _page = 1; if (_grid is not null) await _grid.RefreshAsync(); }
-    private async Task ClearFilters() { _search = null; _kindFilter = "All"; _accountFilter = "All"; _amountRange = new(0m, 10000m); await ApplyFiltersAsync(); }
+    private async Task ClearFilters() { _search = null; _kindFilter = "All"; _accountFilter = "All"; _amountRange = new(0, 10000); await ApplyFiltersAsync(); }
     private Task ClearSearch() { _search = null; return ApplyFiltersAsync(); }
     private Task ClearKind() { _kindFilter = "All"; return ApplyFiltersAsync(); }
     private Task ClearAccount() { _accountFilter = "All"; return ApplyFiltersAsync(); }
