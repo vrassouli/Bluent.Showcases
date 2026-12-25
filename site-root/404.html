@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Redirecting...</title>
+    <script>
+        // Redirect deep links under /Bluent.Showcases/cashflow-studio/... back to SPA index.html
+        var pathSegmentsToKeep = 2; // /Bluent.Showcases/cashflow-studio
+        var l = window.location;
+        if (l.pathname.indexOf('/Bluent.Showcases/cashflow-studio') === 0) {
+            l.replace(
+                l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') +
+                l.pathname.split('/').slice(0, 1 + pathSegmentsToKeep).join('/') + '/?/' +
+                l.pathname.slice(1).split('/').slice(pathSegmentsToKeep).join('/').replace(/&/g, '~and~') +
+                (l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '') +
+                l.hash
+            );
+        } else {
+            l.replace('/Bluent.Showcases/');
+        }
+    </script>
+</head>
+<body></body>
+</html>

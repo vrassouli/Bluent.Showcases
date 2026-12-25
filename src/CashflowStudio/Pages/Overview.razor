@@ -14,7 +14,7 @@
     </div>
     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
         <Button Text="@L.T("Action.NewTx")" Icon="@FluentIcons.Add" Appearance="ButtonAppearance.Primary" OnClick="OpenNewTransaction" />
-        <Button Text="@L.T("Action.OpenForecast")" Icon="@FluentIcons.DataTrending" Appearance="ButtonAppearance.Outline" Href="/forecast" />
+        <Button Text="@L.T("Action.OpenForecast")" Icon="@FluentIcons.DataTrending" Appearance="ButtonAppearance.Outline" Href="forecast" />
     </div>
 </div>
 
@@ -35,7 +35,7 @@ else
                 You have <strong>@UnpaidBillsCount upcoming bill(s)</strong> totaling <strong>@Store.FormatMoney(UnpaidBillsTotal)</strong> due later this month.
             </ChildContent>
             <Actions>
-                <Button Text="Review bills" Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" Href="/budgets" />
+                <Button Text="Review bills" Size="ButtonSize.Small" Appearance="ButtonAppearance.Outline" Href="budgets" />
             </Actions>
         </MessageBar>
     }
@@ -156,8 +156,8 @@ else
         </div>
         <ActionCardGroup>
             <ActionCard Title="@L.T("Action.NewTx")" Description="Open the Fluent Drawer to log income, expense, or receipt metadata." Icon="@FluentIcons.ReceiptAdd" OnClick="OpenNewTransaction" />
-            <ActionCard Title="@L.T("Action.OpenFlow")" Description="Inspect and edit money allocation nodes on Bluent.UI.Diagrams." Icon="@FluentIcons.Flow" Href="/money-flow" />
-            <ActionCard Title="@L.T("Action.OpenForecast")" Description="Test income growth, cost discipline, and yield scenarios." Icon="@FluentIcons.DataTrending" Href="/forecast" />
+            <ActionCard Title="@L.T("Action.OpenFlow")" Description="Inspect and edit money allocation nodes on Bluent.UI.Diagrams." Icon="@FluentIcons.Flow" Href="money-flow" />
+            <ActionCard Title="@L.T("Action.OpenForecast")" Description="Test income growth, cost discipline, and yield scenarios." Icon="@FluentIcons.DataTrending" Href="forecast" />
         </ActionCardGroup>
     </section>
 }

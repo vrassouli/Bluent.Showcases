@@ -15,7 +15,7 @@
                     Appearance="ButtonAppearance.Subtle"
                     aria-label="Toggle navigation"
                     OnClick="ToggleSidebar" />
-            <a class="cf-brand" href="/">
+            <a class="cf-brand" href="">
                 <span class="cf-brand-mark">B</span>
                 <span>@L.T("AppName")</span>
             </a>
@@ -82,12 +82,12 @@
     <div class="cf-body">
         <aside class="cf-sidebar @(_sidebarExpanded ? "" : "collapsed")">
             <NavList Compact="@(!_sidebarExpanded)">
-                <NavItem Text="@L.T("Nav.Overview")" Icon="@FluentIcons.Home" Href="/" Match="NavLinkMatch.All" />
-                <NavItem Text="@L.T("Nav.Transactions")" Icon="@FluentIcons.Receipt" Href="/transactions" />
-                <NavItem Text="@L.T("Nav.Budgets")" Icon="@FluentIcons.TargetArrow" Href="/budgets" />
-                <NavItem Text="@L.T("Nav.MoneyFlow")" Icon="@FluentIcons.Flow" Href="/money-flow" />
-                <NavItem Text="@L.T("Nav.Forecast")" Icon="@FluentIcons.DataTrending" Href="/forecast" />
-                <NavItem Text="@L.T("Nav.Accounts")" Icon="@FluentIcons.BuildingBank" Href="/accounts" />
+                <NavItem Text="@L.T("Nav.Overview")" Icon="@FluentIcons.Home" Href="" Match="NavLinkMatch.All" />
+                <NavItem Text="@L.T("Nav.Transactions")" Icon="@FluentIcons.Receipt" Href="transactions" />
+                <NavItem Text="@L.T("Nav.Budgets")" Icon="@FluentIcons.TargetArrow" Href="budgets" />
+                <NavItem Text="@L.T("Nav.MoneyFlow")" Icon="@FluentIcons.Flow" Href="money-flow" />
+                <NavItem Text="@L.T("Nav.Forecast")" Icon="@FluentIcons.DataTrending" Href="forecast" />
+                <NavItem Text="@L.T("Nav.Accounts")" Icon="@FluentIcons.BuildingBank" Href="accounts" />
             </NavList>
 
             @if (_sidebarExpanded)
@@ -102,7 +102,7 @@
             <div class="cf-page">
                 <div class="cf-breadcrumb-bar">
                     <Breadcrumb Size="BreadcrumbSize.Small" aria-label="Workspace location">
-                        <BreadcrumbItem Title="@L.T("AppName")" Href="/" />
+                        <BreadcrumbItem Title="@L.T("AppName")" Href="" />
                         <BreadcrumbItem Title="@CurrentPageTitle" />
                     </Breadcrumb>
                 </div>
