@@ -18,11 +18,14 @@
 <section class="cf-surface">
     <TabList @bind-SelectedIndex="_activeTab">
         <Tab Text="Monthly Budgets" Icon="@FluentIcons.WalletCreditCard">
-            <div style="padding-top: 16px;">
-                <Accordion Multiple="true">
+            <div style="padding: 16px 4px 8px;">
+                <Accordion Multiple="true" HeaderAction="AccordionHeaderAction.Toggle">
                     @foreach (var grp in Store.Data.Budgets.GroupBy(b => b.Group))
                     {
-                        <AccordionPanel Header="@grp.Key" Expanded="true">
+                        var groupKey = grp.Key;
+                        <AccordionPanel Header="@groupKey"
+                                        Expanded="@_expandedGroups.Contains(groupKey)"
+                                        ExpandedChanged="(bool expanded) => SetGroupExpanded(groupKey, expanded)">
                             <div style="display: flex; flex-direction: column; gap: 14px; padding: 8px 4px;">
                                 @foreach (var b in grp)
                                 {
@@ -50,7 +53,7 @@
         </Tab>
 
         <Tab Text="Savings Goals" Icon="@FluentIcons.TargetArrow">
-            <div style="padding-top: 16px;">
+            <div style="padding: 16px 8px 14px;">
                 <TileLayout CellMinWidth="280px" CellGap="16px">
                     @foreach (var g in Store.Data.Goals)
                     {
@@ -78,7 +81,7 @@
         </Tab>
 
         <Tab Text="Bills Calendar" Icon="@FluentIcons.CalendarLtr">
-            <div class="cf-grid-equal" style="padding-top: 16px;">
+            <div class="cf-grid-equal" style="padding: 16px 8px 14px;">
                 <div style="display: flex; flex-direction: column; gap: 8px;">
                     <h3 class="cf-section-title">Due Date Schedule</h3>
                     <Calendar TValue="DateTime" @bind-SelectedDate="_selectedDate" DateClass="GetCalendarDateClass" />
@@ -106,9 +109,25 @@
 @code {
     private int _activeTab;
     private DateTime _selectedDate = DateTime.Today;
+    private readonly HashSet<string> _expandedGroups = new(StringComparer.OrdinalIgnoreCase);
 
-    protected override void OnInitialized() { Store.Changed += OnStateChanged; L.Changed += OnStateChanged; }
+    protected override void OnInitialized()
+    {
+        foreach (var grp in Store.Data.Budgets.Select(b => b.Group).Distinct())
+            _expandedGroups.Add(grp);
+
+        Store.Changed += OnStateChanged;
+        L.Changed += OnStateChanged;
+    }
+
     private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private void SetGroupExpanded(string groupKey, bool expanded)
+    {
+        if (expanded) _expandedGroups.Add(groupKey);
+        else _expandedGroups.Remove(groupKey);
+    }
+
     private string GetCalendarDateClass(DateOnly day) => Store.Data.Bills.Any(b => b.DueDay == day.Day) ? "cf-due-day" : string.Empty;
 
     private async Task ToggleBill(RecurringBill bill, bool paid)

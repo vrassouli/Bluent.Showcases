@@ -1,6 +1,8 @@
 @page "/money-flow"
 @implements IDisposable
 @using Bluent.UI.Diagrams.Elements
+@using Bluent.UI.Diagrams.Elements.Abstractions
+@using Bluent.UI.Diagrams.Elements.Diagram
 @using Bluent.UI.Diagrams.Tools
 @using Bluent.UI.Diagrams.Tools.Drawings.Diagram
 @inject CashflowStore Store
@@ -26,6 +28,7 @@
                 <ToolbarButton Icon="@FluentIcons.Circle" Tooltip="Add Source/Goal Node" Toggled="@(_tool is DrawCircleNodeTool)" OnClick="SelectCircleTool" aria-label="Add circle node" />
                 <ToolbarButton Icon="@FluentIcons.ArrowFlowDiagonalUpRight" Tooltip="Connect Flow" Toggled="@(_tool is DrawDiagramConnectorTool)" OnClick="SelectConnectorTool" aria-label="Connector tool" />
                 <ToolbarDivider />
+                <ToolbarButton Icon="@FluentIcons.ArrowFit" Tooltip="Fit to Viewport" OnClick="FitToViewportAsync" aria-label="Fit diagram to viewport" />
                 <ToolbarButton Icon="@FluentIcons.ArrowUndo" Tooltip="Undo Canvas" OnClick="UndoCanvas" disabled="@(!_diagramCommands.CanUndo)" aria-label="Undo canvas" />
                 <ToolbarButton Icon="@FluentIcons.ArrowRedo" Tooltip="Redo Canvas" OnClick="RedoCanvas" disabled="@(!_diagramCommands.CanRedo)" aria-label="Redo canvas" />
             </Toolbar>
@@ -58,7 +61,7 @@
     <aside class="cf-surface" style="display: flex; flex-direction: column; gap: 12px;">
         <div>
             <h2 class="cf-section-title">Node Inspector</h2>
-            <p class="cf-section-caption">Select a flow bucket below to inspect with PropertyEditor</p>
+            <p class="cf-section-caption">Click a node on the canvas or pick a bucket to edit via PropertyEditor</p>
         </div>
 
         <div class="cf-field-group">
@@ -82,18 +85,29 @@
         }
 
         <div class="cf-muted" style="font-size: 12px; margin-top: auto;">
-            Canvas selection: @_canvasStatus
+            Canvas: @_canvasStatus
         </div>
     </aside>
 </div>
 
 @code {
+    private sealed class CashflowConnector : DiagramConnectorBase
+    {
+        public CashflowConnector(IHasOutgoingConnector source, DiagramPoint start) : base(source, start)
+        {
+            Stroke = "var(--colorNeutralStroke1)";
+            StrokeWidth = 2;
+        }
+    }
+
     private Diagram? _diagram;
     private readonly CommandManager _diagramCommands = new();
     private readonly CommandManager _propCommands = new();
+    private readonly Dictionary<RectangleNode, MoneyFlowNodeModel> _nodeMap = new();
     private IDiagramTool? _tool;
+    private bool _canvasSeeded;
     private string _selectedNodeName = string.Empty;
-    private string _canvasStatus = "Use the toolbar to draw or connect flow nodes.";
+    private string _canvasStatus = "Auto-loaded cashflow topology. Drag nodes or use toolbar to extend.";
 
     private MoneyFlowNodeModel? SelectedNode =>
         Store.Data.FlowNodes.FirstOrDefault(n => n.Name == _selectedNodeName)
@@ -107,7 +121,104 @@
         L.Changed += OnStateChanged;
     }
 
-    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_canvasSeeded && _diagram is not null)
+        {
+            _canvasSeeded = true;
+            SeedCashflowTopology();
+            StateHasChanged();
+            await Task.Delay(50);
+            await FitToViewportAsync();
+        }
+    }
+
+    private void SeedCashflowTopology()
+    {
+        if (_diagram is null || Store.Data.FlowNodes.Count == 0)
+            return;
+
+        _nodeMap.Clear();
+        var models = Store.Data.FlowNodes;
+        var nodes = new List<RectangleNode>();
+
+        for (var i = 0; i < models.Count; i++)
+        {
+            var m = models[i];
+            double x, y;
+            if (i == 0) { x = 20; y = 186; }
+            else if (i == 1) { x = 296; y = 186; }
+            else { x = 580; y = 20 + (i - 2) * 104; }
+
+            var rect = new RectangleNode
+            {
+                X = x,
+                Y = y,
+                Width = 236,
+                Height = 76,
+                Raduis = 10,
+                Fill = "var(--colorNeutralBackground1)",
+                Stroke = string.IsNullOrWhiteSpace(m.AccentColor) ? "var(--colorBrandStroke1)" : m.AccentColor,
+                StrokeWidth = 2.5,
+                Text = FormatNodeLabel(m)
+            };
+
+            _nodeMap[rect] = m;
+            nodes.Add(rect);
+            _diagram.AddDiagramElement(rect);
+        }
+
+        if (nodes.Count >= 2)
+        {
+            ConnectNodes(nodes[0], nodes[1], models[0].AccentColor);
+            for (var i = 2; i < nodes.Count; i++)
+                ConnectNodes(nodes[1], nodes[i], models[i].AccentColor);
+        }
+    }
+
+    private void ConnectNodes(RectangleNode source, RectangleNode target, string? strokeColor)
+    {
+        if (_diagram is null) return;
+        var start = new DiagramPoint(source.X + source.Width, source.Y + source.Height / 2);
+        var end = new DiagramPoint(target.X, target.Y + target.Height / 2);
+        var midX = (start.X + end.X) / 2;
+
+        var connector = new CashflowConnector(source, start)
+        {
+            End = end,
+            TargetElement = target,
+            Stroke = string.IsNullOrWhiteSpace(strokeColor) ? "var(--colorNeutralStroke1)" : strokeColor,
+            StrokeWidth = 2
+        };
+        connector.SetWayPoints([new DiagramPoint(midX, start.Y), new DiagramPoint(midX, end.Y)]);
+
+        source.AddOutgoingConnector(connector);
+        target.AddIncomingConnector(connector);
+        _diagram.AddDiagramElement(connector);
+    }
+
+    private string FormatNodeLabel(MoneyFlowNodeModel m)
+    {
+        var shortName = m.Name.Length > 18 ? m.Name[..17].TrimEnd() + "…" : m.Name;
+        return $"{shortName} · {Store.FormatMoney(m.MonthlyAmount)}";
+    }
+
+    private void RefreshCanvasNodeLabels()
+    {
+        foreach (var pair in _nodeMap)
+        {
+            pair.Key.Text = FormatNodeLabel(pair.Value);
+            if (!string.IsNullOrWhiteSpace(pair.Value.AccentColor))
+                pair.Key.Stroke = pair.Value.AccentColor;
+        }
+    }
+
+    private void OnStateChanged()
+    {
+        RefreshCanvasNodeLabels();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     private void OnDiagramCommand(object? sender, EventArgs e) => InvokeAsync(StateHasChanged);
 
     private void SelectPointer() => _tool = null;
@@ -116,17 +227,44 @@
     private void SelectConnectorTool() => _tool = new DrawDiagramConnectorTool();
     private void OnToolCompleted() => _tool = null;
 
+    private async Task FitToViewportAsync()
+    {
+        if (_diagram is not null)
+        {
+            try { await _diagram.FitToViewportAsync(); } catch { }
+        }
+    }
+
     private Task OnSelectionChanged(IEnumerable<IDrawingShape> shapes)
     {
-        var count = shapes.Count();
-        _canvasStatus = count == 0 ? "No canvas shape selected." : $"{count} shape(s) selected on canvas.";
+        var list = shapes.ToList();
+        if (list.Count == 0)
+        {
+            _canvasStatus = "No canvas shape selected.";
+        }
+        else
+        {
+            if (list[0] is RectangleNode rect && _nodeMap.TryGetValue(rect, out var model))
+            {
+                _selectedNodeName = model.Name;
+                _canvasStatus = $"Inspecting '{model.Name}' ({model.AllocationPercent}%).";
+            }
+            else
+            {
+                _canvasStatus = $"{list.Count} shape(s) selected on canvas.";
+            }
+        }
         return Task.CompletedTask;
     }
 
     private void UndoCanvas() { if (_diagramCommands.CanUndo) _diagramCommands.Undo(); }
     private void RedoCanvas() { if (_diagramCommands.CanRedo) _diagramCommands.Redo(); }
 
-    private void OnPropertyUpdated() => Store.NotifyChanged();
+    private void OnPropertyUpdated()
+    {
+        RefreshCanvasNodeLabels();
+        Store.NotifyChanged();
+    }
 
     private async Task SaveFlow()
     {
