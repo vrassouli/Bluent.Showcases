@@ -27,6 +27,7 @@
             <div class="bm-search-wrap">
                 <TextField @bind-Value="_searchQuery"
                            BindValueEvent="oninput"
+                           Style="width: 100%;"
                            Placeholder="@L.T("Search.Placeholder")"
                            aria-label="@L.T("Search.Placeholder")">
                     <StartAddon>
@@ -35,7 +36,7 @@
                 </TextField>
             </div>
 
-            <div class="bm-filter-chips">
+            <div class="bm-filter-chips bm-single-row">
                 <Button Text="@L.T("Filter.All")" Appearance="@FilterAppearance("all")" Size="ButtonSize.Small" OnClick='() => SetFilter("all")' />
                 <Button Text="@L.T("Filter.Unread")" Appearance="@FilterAppearance("unread")" Size="ButtonSize.Small" OnClick='() => SetFilter("unread")' />
                 <Button Text="@L.T("Filter.Groups")" Appearance="@FilterAppearance("groups")" Size="ButtonSize.Small" OnClick='() => SetFilter("groups")' />
@@ -91,7 +92,7 @@
                             Appearance="ButtonAppearance.Subtle"
                             Class="bm-mobile-only"
                             aria-label="Back to chats"
-                            OnClick="() => _mobileShowChat = false" />
+                            OnClick="BackToList" />
 
                     <div class="bm-avatar-wrap">
                         <Avatar Name="@L.Pick(active.TitleEn, active.TitleFa)"
@@ -128,11 +129,13 @@
                 <div class="bm-thread-head-actions">
                     <Button Icon="@FluentIcons.Call"
                             Appearance="ButtonAppearance.Subtle"
+                            Class="bm-hide-xs"
                             aria-label="@L.T("Header.Call")"
                             title="@L.T("Header.Call")"
                             OnClick="ShowDemoCallToast" />
                     <Button Icon="@FluentIcons.Video"
                             Appearance="ButtonAppearance.Subtle"
+                            Class="bm-hide-xs"
                             aria-label="@L.T("Header.Video")"
                             title="@L.T("Header.Video")"
                             OnClick="ShowDemoCallToast" />
@@ -304,6 +307,7 @@
     <!-- Details Side Pane -->
     @if (Store.ShowDetailsPane && Store.SelectedConversation is { } details)
     {
+        <div class="bm-drawer-backdrop" @onclick="() => Store.ShowDetailsPane = false"></div>
         <aside class="bm-details-pane" aria-label="@L.T("Details.Title")">
             <header class="bm-details-header">
                 <h2 class="bm-section-title">@L.T("Details.Title")</h2>
@@ -460,6 +464,21 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender && !Store.DetailsPaneInitialized)
+        {
+            Store.DetailsPaneInitialized = true;
+            try
+            {
+                var isWide = await Js.InvokeAsync<bool>("bluentMessenger.isWideViewport");
+                if (isWide)
+                {
+                    Store.ShowDetailsPane = true;
+                    StateHasChanged();
+                }
+            }
+            catch { }
+        }
+
         if (_shouldScrollBottom)
         {
             _shouldScrollBottom = false;
@@ -557,6 +576,12 @@
         Store.SelectConversation(id);
         _mobileShowChat = true;
         _shouldScrollBottom = true;
+    }
+
+    private void BackToList()
+    {
+        _mobileShowChat = false;
+        Store.ShowDetailsPane = false;
     }
 
     private void ToggleDetailsPane()

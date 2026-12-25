@@ -24,8 +24,10 @@ public class MessengerStore
     public bool TypingIndicators { get; set; } = true;
     public bool EnterToSend { get; set; } = true;
     public bool CompactChatList { get; set; }
-    public bool ShowDetailsPane { get; set; } = true;
-    public bool ShowRoomParticipantsPane { get; set; } = true;
+    public bool ShowDetailsPane { get; set; }
+    public bool ShowRoomParticipantsPane { get; set; }
+    public bool DetailsPaneInitialized { get; set; }
+    public bool RoomParticipantsPaneInitialized { get; set; }
 
     public MessengerStore()
     {

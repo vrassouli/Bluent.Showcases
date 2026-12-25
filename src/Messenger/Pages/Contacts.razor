@@ -16,7 +16,9 @@
             <div class="bm-contacts-search">
                 <TextField @bind-Value="_query"
                            BindValueEvent="oninput"
-                           Placeholder="@L.T("Contacts.SearchPlaceholder")">
+                           Style="width: 100%;"
+                           Placeholder="@L.T("Contacts.SearchPlaceholder")"
+                           aria-label="@L.T("Contacts.SearchPlaceholder")">
                     <StartAddon>
                         <Icon Value="@FluentIcons.Search" />
                     </StartAddon>
@@ -24,7 +26,7 @@
             </div>
         </header>
 
-        <div class="bm-filter-chips" style="margin-bottom: 16px;">
+        <div class="bm-filter-chips bm-single-row" style="margin-bottom: 16px; max-width: 420px;">
             <Button Text="@L.T("Contacts.All")" Appearance="@(_statusFilter is null ? ButtonAppearance.Primary : ButtonAppearance.Subtle)" Size="ButtonSize.Small" OnClick="() => _statusFilter = null" />
             <Button Text="@L.T("Status.Available")" Appearance="@(_statusFilter == PresenceStatus.Available ? ButtonAppearance.Primary : ButtonAppearance.Subtle)" Size="ButtonSize.Small" OnClick="() => _statusFilter = PresenceStatus.Available" />
             <Button Text="@L.T("Status.Busy")" Appearance="@(_statusFilter == PresenceStatus.Busy ? ButtonAppearance.Primary : ButtonAppearance.Subtle)" Size="ButtonSize.Small" OnClick="() => _statusFilter = PresenceStatus.Busy" />
@@ -55,7 +57,7 @@
                     </div>
 
                     <div class="bm-contact-actions">
-                        <span class="bm-muted" style="font-size: 12px;">@contact.Email</span>
+                        <span class="bm-muted bm-contact-email">@contact.Email</span>
                         <Button Text="@L.T("Action.StartChat")"
                                 Icon="@FluentIcons.Chat"
                                 Appearance="ButtonAppearance.Primary"

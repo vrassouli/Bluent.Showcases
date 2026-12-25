@@ -10,7 +10,7 @@
 <PageTitle>@L.T("Rooms.Title") · @L.T("AppName")</PageTitle>
 
 <div class="bm-workspace @(Store.ShowRoomParticipantsPane ? "with-details" : "") @(_buzzing ? "bm-buzz" : "")">
-    <!-- Rooms Directory & Joined List -->
+    <!-- Rooms Category Tree -->
     <section class="bm-list-pane @(_mobileShowRoom ? "mobile-hidden" : "")" aria-label="@L.T("Rooms.Title")">
         <header class="bm-list-header">
             <div class="bm-row-between">
@@ -28,6 +28,7 @@
             <div class="bm-search-wrap">
                 <TextField @bind-Value="_search"
                            BindValueEvent="oninput"
+                           Style="width: 100%;"
                            Placeholder="@L.T("Rooms.SearchPlaceholder")"
                            aria-label="@L.T("Rooms.SearchPlaceholder")">
                     <StartAddon>
@@ -35,22 +36,12 @@
                     </StartAddon>
                 </TextField>
             </div>
-
-            <div class="bm-filter-chips">
-                <Button Text="@L.T("Rooms.Cat.All")" Appearance="@CategoryAppearance(null)" Size="ButtonSize.Small" OnClick="() => _category = null" />
-                <Button Text="@L.T("Rooms.Cat.PersianCafe")" Appearance="@CategoryAppearance(RoomCategory.PersianCafe)" Size="ButtonSize.Small" OnClick="() => _category = RoomCategory.PersianCafe" />
-                <Button Text="@L.T("Rooms.Cat.Technology")" Appearance="@CategoryAppearance(RoomCategory.Technology)" Size="ButtonSize.Small" OnClick="() => _category = RoomCategory.Technology" />
-                <Button Text="@L.T("Rooms.Cat.Design")" Appearance="@CategoryAppearance(RoomCategory.Design)" Size="ButtonSize.Small" OnClick="() => _category = RoomCategory.Design" />
-                <Button Text="@L.T("Rooms.Cat.Lounge")" Appearance="@CategoryAppearance(RoomCategory.Lounge)" Size="ButtonSize.Small" OnClick="() => _category = RoomCategory.Lounge" />
-                <Button Text="@L.T("Rooms.Cat.Gaming")" Appearance="@CategoryAppearance(RoomCategory.Gaming)" Size="ButtonSize.Small" OnClick="() => _category = RoomCategory.Gaming" />
-            </div>
         </header>
 
-        <div class="bm-conv-scroll">
+        <div class="bm-conv-scroll" role="tree" aria-label="@L.T("Rooms.Title")">
             @{
                 var filtered = GetFilteredRooms();
-                var joined = filtered.Where(r => r.IsJoined).ToList();
-                var publicRooms = filtered.Where(r => !r.IsJoined).ToList();
+                var isSearching = !string.IsNullOrWhiteSpace(_search);
             }
 
             @if (filtered.Count == 0)
@@ -63,22 +54,36 @@
             }
             else
             {
-                @if (joined.Count > 0)
+                @foreach (var category in _categoryOrder)
                 {
-                    <div class="bm-list-section-label">@L.T("Rooms.Joined")</div>
-                    @foreach (var joinedRoom in joined)
-                    {
-                        @RenderRoomItem(joinedRoom)
-                    }
-                }
+                    var catRooms = filtered.Where(r => r.Category == category).ToList();
+                    if (catRooms.Count == 0) continue;
 
-                @if (publicRooms.Count > 0)
-                {
-                    <div class="bm-list-section-label">@L.T("Rooms.Directory")</div>
-                    @foreach (var publicRoom in publicRooms)
-                    {
-                        @RenderRoomItem(publicRoom)
-                    }
+                    var isExpanded = isSearching || !_collapsedCategories.Contains(category);
+                    var catOnline = catRooms.Sum(r => r.OnlineCount);
+
+                    <div class="bm-tree-group" role="treeitem" aria-expanded="@isExpanded.ToString().ToLowerInvariant()">
+                        <button type="button"
+                                class="bm-tree-root"
+                                @onclick="() => ToggleCategory(category)">
+                            <Icon Value="@(isExpanded ? FluentIcons.ChevronDown : (L.IsPersian ? FluentIcons.ChevronLeft : FluentIcons.ChevronRight))"
+                                  Class="bm-tree-chevron" />
+                            <span class="bm-tree-root-label">@CategoryLabel(category)</span>
+                            <span class="bm-tree-root-meta">
+                                <span class="bm-online-dot-inline"></span>@catOnline
+                            </span>
+                        </button>
+
+                        @if (isExpanded)
+                        {
+                            <div class="bm-tree-children" role="group">
+                                @foreach (var item in catRooms)
+                                {
+                                    @RenderRoomItem(item)
+                                }
+                            </div>
+                        }
+                    </div>
                 }
             }
         </div>
@@ -94,15 +99,19 @@
                             Appearance="ButtonAppearance.Subtle"
                             Class="bm-mobile-only"
                             aria-label="Back to rooms"
-                            OnClick="() => _mobileShowRoom = false" />
+                            OnClick="BackToList" />
 
-                    <div class="bm-room-icon-box">#</div>
+                    <div class="bm-room-icon-box bm-hide-xs">#</div>
 
                     <div class="bm-thread-meta">
                         <div class="bm-thread-title-row">
                             <span class="bm-thread-title">@L.Pick(room.NameEn, room.NameFa)</span>
-                            <Badge Text="@CategoryLabel(room.Category)" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" />
-                            <Badge Text="@room.LanguageBadge" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle" />
+                            <span class="bm-hide-xs">
+                                <Badge Text="@CategoryLabel(room.Category)" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" />
+                            </span>
+                            <span class="bm-hide-xs">
+                                <Badge Text="@room.LanguageBadge" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle" />
+                            </span>
                         </div>
                         <span class="bm-thread-subtitle">
                             <span class="bm-online-dot-inline"></span>
@@ -265,6 +274,7 @@
     <!-- Participants Sidebar -->
     @if (Store.ShowRoomParticipantsPane && Store.SelectedRoom is { } activeRoom)
     {
+        <div class="bm-drawer-backdrop" @onclick="() => Store.ShowRoomParticipantsPane = false"></div>
         <aside class="bm-details-pane" aria-label="@L.T("Rooms.Participants")">
             <header class="bm-details-header">
                 <div class="bm-title-group">
@@ -316,11 +326,20 @@
 
 @code {
     private string? _search = string.Empty;
-    private RoomCategory? _category;
     private string _draftText = string.Empty;
     private bool _mobileShowRoom;
     private bool _buzzing;
     private bool _shouldScrollBottom = true;
+    private readonly HashSet<RoomCategory> _collapsedCategories = [];
+
+    private readonly RoomCategory[] _categoryOrder =
+    [
+        RoomCategory.PersianCafe,
+        RoomCategory.Technology,
+        RoomCategory.Design,
+        RoomCategory.Lounge,
+        RoomCategory.Gaming
+    ];
 
     private readonly string[] _quickEmojis = ["👍", "❤️", "😂", "🔥", "🎉", "👏", "🚀", "✨", "😄", "🙏", "👀", "💯"];
 
@@ -332,6 +351,21 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender && !Store.RoomParticipantsPaneInitialized)
+        {
+            Store.RoomParticipantsPaneInitialized = true;
+            try
+            {
+                var isWide = await Js.InvokeAsync<bool>("bluentMessenger.isWideViewport");
+                if (isWide)
+                {
+                    Store.ShowRoomParticipantsPane = true;
+                    StateHasChanged();
+                }
+            }
+            catch { }
+        }
+
         if (_shouldScrollBottom)
         {
             _shouldScrollBottom = false;
@@ -347,7 +381,8 @@
     {
         var isSelected = Store.SelectedRoom?.Id == room.Id;
         <button type="button"
-                class="bm-conv-item @(isSelected ? "selected" : "")"
+                role="treeitem"
+                class="bm-conv-item bm-tree-leaf @(isSelected ? "selected" : "")"
                 @onclick="() => OpenRoom(room.Id)">
             <div class="bm-room-icon-box small">#</div>
             <div class="bm-conv-meta">
@@ -359,7 +394,13 @@
                 </div>
                 <div class="bm-row-between">
                     <span class="bm-item-sub">@L.Pick(room.TopicEn, room.TopicFa)</span>
-                    <Badge Text="@room.LanguageBadge" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle" />
+                    <div class="bm-item-badges">
+                        @if (room.IsJoined)
+                        {
+                            <Badge Text="@L.T("Rooms.Joined")" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" />
+                        }
+                        <Badge Text="@room.LanguageBadge" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle" />
+                    </div>
                 </div>
             </div>
         </button>
@@ -368,8 +409,6 @@
     private List<ChatRoom> GetFilteredRooms()
     {
         IEnumerable<ChatRoom> query = Store.Rooms;
-        if (_category is { } cat)
-            query = query.Where(r => r.Category == cat);
 
         if (!string.IsNullOrWhiteSpace(_search))
         {
@@ -384,8 +423,11 @@
         return query.ToList();
     }
 
-    private ButtonAppearance CategoryAppearance(RoomCategory? cat) =>
-        _category == cat ? ButtonAppearance.Primary : ButtonAppearance.Subtle;
+    private void ToggleCategory(RoomCategory cat)
+    {
+        if (!_collapsedCategories.Add(cat))
+            _collapsedCategories.Remove(cat);
+    }
 
     private string CategoryLabel(RoomCategory cat) => cat switch
     {
@@ -397,13 +439,19 @@
         _ => cat.ToString()
     };
 
-    private void ResetFilter() { _category = null; _search = string.Empty; }
+    private void ResetFilter() { _search = string.Empty; }
 
     private void OpenRoom(string roomId)
     {
         Store.SelectRoom(roomId);
         _mobileShowRoom = true;
         _shouldScrollBottom = true;
+    }
+
+    private void BackToList()
+    {
+        _mobileShowRoom = false;
+        Store.ShowRoomParticipantsPane = false;
     }
 
     private void JoinCurrentRoom(string roomId)
@@ -445,6 +493,7 @@
         if (result is CreateRoomDialog.CreateRoomResult created)
         {
             Store.CreateRoom(created.Name, created.Category, created.Topic, created.LanguageBadge);
+            _collapsedCategories.Remove(created.Category);
             _mobileShowRoom = true;
             _shouldScrollBottom = true;
             _ = ToastService.ShowAsync(L.T("Rooms.CreatedToast"), c => c.SetIntend(ToastIntend.Success));
