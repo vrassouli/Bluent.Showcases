@@ -3,4 +3,7 @@
   <Folder Name="/src/CashflowStudio/">
     <Project Path="src/CashflowStudio/Bluent.CashflowStudio.csproj" />
   </Folder>
+  <Folder Name="/src/Messenger/">
+    <Project Path="src/Messenger/Bluent.Messenger.csproj" />
+  </Folder>
 </Solution>

@@ -1,0 +1,16 @@
+<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>Not found · Bluent Messenger</PageTitle>
+        <LayoutView Layout="@typeof(MainLayout)">
+            <div class="bm-empty-page">
+                <h1>Page not found</h1>
+                <p class="bm-muted">The requested showcase view does not exist.</p>
+                <Button Text="Return to Chats" Appearance="ButtonAppearance.Primary" Href="./" />
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

@@ -1,0 +1,141 @@
+@page "/contacts"
+@implements IDisposable
+@inject LocalizationService L
+@inject MessengerStore Store
+@inject NavigationManager Navigation
+
+<PageTitle>@L.T("Contacts.Title") · @L.T("AppName")</PageTitle>
+
+<div class="bm-subpage">
+    <div class="bm-subpage-inner">
+        <header class="bm-subpage-header">
+            <div>
+                <h1 class="bm-page-title">@L.T("Contacts.Title")</h1>
+                <p class="bm-page-subtitle">@L.T("Contacts.Subtitle")</p>
+            </div>
+            <div class="bm-contacts-search">
+                <TextField @bind-Value="_query"
+                           BindValueEvent="oninput"
+                           Placeholder="@L.T("Contacts.SearchPlaceholder")">
+                    <StartAddon>
+                        <Icon Value="@FluentIcons.Search" />
+                    </StartAddon>
+                </TextField>
+            </div>
+        </header>
+
+        <div class="bm-filter-chips" style="margin-bottom: 16px;">
+            <Button Text="@L.T("Contacts.All")" Appearance="@(_statusFilter is null ? ButtonAppearance.Primary : ButtonAppearance.Subtle)" Size="ButtonSize.Small" OnClick="() => _statusFilter = null" />
+            <Button Text="@L.T("Status.Available")" Appearance="@(_statusFilter == PresenceStatus.Available ? ButtonAppearance.Primary : ButtonAppearance.Subtle)" Size="ButtonSize.Small" OnClick="() => _statusFilter = PresenceStatus.Available" />
+            <Button Text="@L.T("Status.Busy")" Appearance="@(_statusFilter == PresenceStatus.Busy ? ButtonAppearance.Primary : ButtonAppearance.Subtle)" Size="ButtonSize.Small" OnClick="() => _statusFilter = PresenceStatus.Busy" />
+            <Button Text="@L.T("Status.Away")" Appearance="@(_statusFilter == PresenceStatus.Away ? ButtonAppearance.Primary : ButtonAppearance.Subtle)" Size="ButtonSize.Small" OnClick="() => _statusFilter = PresenceStatus.Away" />
+        </div>
+
+        <div class="bm-contacts-grid">
+            @foreach (var contact in FilteredContacts)
+            {
+                <div class="bm-contact-card">
+                    <div class="bm-contact-card-top">
+                        <div class="bm-avatar-wrap">
+                            <Avatar Name="@L.Pick(contact.NameEn, contact.NameFa)" AutoColor Size="AvatarSize.Size48" />
+                            <span class="bm-presence-dot @PresenceClass(contact.Status)"></span>
+                        </div>
+                        <div class="bm-contact-ident">
+                            <div class="bm-row-between">
+                                <span class="bm-item-title">@L.Pick(contact.NameEn, contact.NameFa)</span>
+                                <Badge Text="@StatusLabel(contact.Status)" Appearance="BadgeAppearance.Tint" Color="@StatusBadgeColor(contact.Status)" />
+                            </div>
+                            <span class="bm-item-sub">@L.Pick(contact.RoleEn, contact.RoleFa)</span>
+                            <span class="bm-contact-dept">@L.Pick(contact.DepartmentEn, contact.DepartmentFa) · @L.Pick(contact.LocationEn, contact.LocationFa)</span>
+                        </div>
+                    </div>
+
+                    <div class="bm-contact-note">
+                        @L.Pick(contact.StatusNoteEn, contact.StatusNoteFa)
+                    </div>
+
+                    <div class="bm-contact-actions">
+                        <span class="bm-muted" style="font-size: 12px;">@contact.Email</span>
+                        <Button Text="@L.T("Action.StartChat")"
+                                Icon="@FluentIcons.Chat"
+                                Appearance="ButtonAppearance.Primary"
+                                Size="ButtonSize.Small"
+                                OnClick="() => MessageContact(contact.Id)" />
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private string? _query = string.Empty;
+    private PresenceStatus? _statusFilter;
+
+    private IEnumerable<ContactModel> FilteredContacts
+    {
+        get
+        {
+            IEnumerable<ContactModel> list = Store.Contacts;
+            if (_statusFilter is { } s)
+                list = list.Where(c => c.Status == s);
+
+            if (!string.IsNullOrWhiteSpace(_query))
+            {
+                var term = _query.Trim();
+                list = list.Where(c =>
+                    c.NameEn.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    c.NameFa.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    c.RoleEn.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    c.RoleFa.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    c.DepartmentEn.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    c.DepartmentFa.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+            return list;
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        L.Changed += OnStateChanged;
+        Store.Changed += OnStateChanged;
+    }
+
+    private void MessageContact(string contactId)
+    {
+        Store.StartOrOpenDirectChat(contactId);
+        Navigation.NavigateTo("./");
+    }
+
+    private string PresenceClass(PresenceStatus status) => status switch
+    {
+        PresenceStatus.Available => "available",
+        PresenceStatus.Busy => "busy",
+        PresenceStatus.Away => "away",
+        _ => "offline"
+    };
+
+    private string StatusLabel(PresenceStatus status) => status switch
+    {
+        PresenceStatus.Available => L.T("Status.Available"),
+        PresenceStatus.Busy => L.T("Status.Busy"),
+        PresenceStatus.Away => L.T("Status.Away"),
+        _ => L.T("Status.Offline")
+    };
+
+    private BadgeColor StatusBadgeColor(PresenceStatus status) => status switch
+    {
+        PresenceStatus.Available => BadgeColor.Success,
+        PresenceStatus.Busy => BadgeColor.Danger,
+        PresenceStatus.Away => BadgeColor.Warning,
+        _ => BadgeColor.Subtle
+    };
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        L.Changed -= OnStateChanged;
+        Store.Changed -= OnStateChanged;
+    }
+}

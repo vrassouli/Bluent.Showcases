@@ -1,0 +1,235 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject IBluentTheme Theme
+@inject IJSRuntime Js
+@inject LocalizationService L
+@inject MessengerStore Store
+@inject IDialogService DialogService
+@inject IToastService ToastService
+
+<div class="bm-shell">
+    <aside class="bm-rail" aria-label="Primary navigation">
+        <a class="bm-rail-brand" href="./" title="@L.T("AppName")">
+            <span class="bm-brand-mark">B</span>
+        </a>
+
+        <nav class="bm-rail-nav">
+            <a class="bm-rail-btn @(IsRouteActive("") ? "active" : "")"
+               href="./"
+               title="@L.T("Nav.Chats")"
+               aria-label="@L.T("Nav.Chats")">
+                <Icon Value="@FluentIcons.ChatMultiple" />
+                @if (Store.TotalUnreadCount > 0)
+                {
+                    <span class="bm-rail-unread">@Store.TotalUnreadCount</span>
+                }
+            </a>
+
+            <a class="bm-rail-btn @(IsRouteActive("contacts") ? "active" : "")"
+               href="contacts"
+               title="@L.T("Nav.Contacts")"
+               aria-label="@L.T("Nav.Contacts")">
+                <Icon Value="@FluentIcons.People" />
+            </a>
+
+            <a class="bm-rail-btn @(IsRouteActive("settings") ? "active" : "")"
+               href="settings"
+               title="@L.T("Nav.Settings")"
+               aria-label="@L.T("Nav.Settings")">
+                <Icon Value="@FluentIcons.Settings" />
+            </a>
+        </nav>
+
+        <div class="bm-rail-footer">
+            <Popover>
+                <Trigger>
+                    <button type="button" class="bm-rail-btn" aria-label="@L.T("Header.ThemeColor")" title="@L.T("Header.ThemeColor")">
+                        <Icon Value="@FluentIcons.Color" />
+                    </button>
+                </Trigger>
+                <Surface>
+                    <div class="bm-swatch-grid">
+                        @foreach (var item in _brandThemes)
+                        {
+                            <button type="button" class="bm-swatch-btn" @onclick="() => ApplyBrandTheme(item.Key)">
+                                <span class="bm-swatch-dot" style="background-color: @item.Hex"></span>
+                                <span>@item.Name</span>
+                            </button>
+                        }
+                    </div>
+                </Surface>
+            </Popover>
+
+            <button type="button"
+                    class="bm-rail-btn"
+                    @onclick="ToggleThemeMode"
+                    title="@L.T("Action.Dark")"
+                    aria-label="@L.T("Action.Dark")">
+                <Icon Value="@(_isDarkTheme ? FluentIcons.WeatherSunny : FluentIcons.WeatherMoon)" />
+            </button>
+
+            <button type="button"
+                    class="bm-rail-btn bm-lang-btn"
+                    @onclick="ToggleLanguage"
+                    title="@L.T("Action.Language")"
+                    aria-label="@L.T("Action.Language")">
+                @(L.IsPersian ? "EN" : "FA")
+            </button>
+
+            <Popover>
+                <Trigger>
+                    <button type="button" class="bm-rail-avatar" aria-label="My profile">
+                        <div class="bm-avatar-wrap">
+                            <Avatar Name="@L.Pick(Store.MyNameEn, Store.MyNameFa)" AutoColor Size="AvatarSize.Size32" />
+                            <span class="bm-presence-dot @PresenceClass(Store.MyStatus)"></span>
+                        </div>
+                    </button>
+                </Trigger>
+                <Surface>
+                    <div class="bm-profile-pop">
+                        <div class="bm-profile-head">
+                            <Avatar Name="@L.Pick(Store.MyNameEn, Store.MyNameFa)" AutoColor Size="AvatarSize.Size40" />
+                            <div>
+                                <div class="bm-item-title">@L.Pick(Store.MyNameEn, Store.MyNameFa)</div>
+                                <div class="bm-item-sub">@Store.MyHandle</div>
+                            </div>
+                        </div>
+                        <div class="bm-status-picker">
+                            @foreach (var status in Enum.GetValues<PresenceStatus>())
+                            {
+                                <button type="button"
+                                        class="bm-status-option @(Store.MyStatus == status ? "selected" : "")"
+                                        @onclick="() => SetMyStatus(status)">
+                                    <span class="bm-presence-inline @PresenceClass(status)"></span>
+                                    <span>@StatusLabel(status)</span>
+                                </button>
+                            }
+                        </div>
+                        <div class="bm-profile-note">@L.Pick(Store.MyStatusNoteEn, Store.MyStatusNoteFa)</div>
+                    </div>
+                </Surface>
+            </Popover>
+        </div>
+    </aside>
+
+    <main class="bm-content">
+        @Body
+    </main>
+</div>
+
+<Containers />
+<AppBusyIndicator />
+
+@code {
+    private bool _isDarkTheme;
+    private bool _initialized;
+
+    private readonly (string Key, string Name, string Hex)[] _brandThemes =
+    [
+        ("default", "Fluent Blue", "#0F6CBD"),
+        ("teams", "Indigo", "#5B5FC7"),
+        ("excel", "Emerald", "#107C41"),
+        ("outlook", "Azure", "#0078D4"),
+        ("office", "Coral", "#D83B01"),
+        ("powerapps", "Plum", "#742774")
+    ];
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        L.Changed += OnStateChanged;
+        Store.Changed += OnStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_initialized)
+        {
+            _initialized = true;
+
+            var savedMode = await Js.InvokeAsync<string?>("bluentMessenger.getItem", "bm_theme_mode");
+            if (savedMode == "dark")
+            {
+                _isDarkTheme = true;
+                await Theme.SetThemeModeAsync("dark");
+            }
+
+            var savedBrand = await Js.InvokeAsync<string?>("bluentMessenger.getItem", "bm_theme_brand");
+            if (!string.IsNullOrWhiteSpace(savedBrand))
+                await Theme.SetThemeAsync(savedBrand);
+
+            var savedLang = await Js.InvokeAsync<string?>("bluentMessenger.getItem", "bm_lang");
+            if (savedLang == "fa")
+            {
+                L.SetLanguage(true);
+                await Theme.SetDirectionAsync("rtl");
+                await Js.InvokeVoidAsync("bluentMessenger.setDocumentLang", "fa", "rtl");
+            }
+
+            StateHasChanged();
+        }
+    }
+
+    private bool IsRouteActive(string path)
+    {
+        var rel = Navigation.ToBaseRelativePath(Navigation.Uri).Trim('/').ToLowerInvariant();
+        if (string.IsNullOrEmpty(path)) return string.IsNullOrEmpty(rel);
+        return rel == path || rel.StartsWith(path + "/");
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => StateHasChanged();
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task ToggleThemeMode()
+    {
+        _isDarkTheme = !_isDarkTheme;
+        var mode = _isDarkTheme ? "dark" : "light";
+        await Theme.SetThemeModeAsync(mode);
+        await Js.InvokeVoidAsync("bluentMessenger.setItem", "bm_theme_mode", mode);
+    }
+
+    private async Task ApplyBrandTheme(string key)
+    {
+        await Theme.SetThemeAsync(key);
+        await Js.InvokeVoidAsync("bluentMessenger.setItem", "bm_theme_brand", key);
+    }
+
+    private async Task ToggleLanguage()
+    {
+        var nextPersian = !L.IsPersian;
+        L.SetLanguage(nextPersian);
+        await Theme.SetDirectionAsync(L.Direction);
+        await Js.InvokeVoidAsync("bluentMessenger.setDocumentLang", L.LanguageCode, L.Direction);
+        await Js.InvokeVoidAsync("bluentMessenger.setItem", "bm_lang", L.LanguageCode);
+    }
+
+    private void SetMyStatus(PresenceStatus status)
+    {
+        Store.MyStatus = status;
+        Store.NotifyChanged();
+    }
+
+    private string PresenceClass(PresenceStatus status) => status switch
+    {
+        PresenceStatus.Available => "available",
+        PresenceStatus.Busy => "busy",
+        PresenceStatus.Away => "away",
+        _ => "offline"
+    };
+
+    private string StatusLabel(PresenceStatus status) => status switch
+    {
+        PresenceStatus.Available => L.T("Status.Available"),
+        PresenceStatus.Busy => L.T("Status.Busy"),
+        PresenceStatus.Away => L.T("Status.Away"),
+        _ => L.T("Status.Offline")
+    };
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        L.Changed -= OnStateChanged;
+        Store.Changed -= OnStateChanged;
+    }
+}

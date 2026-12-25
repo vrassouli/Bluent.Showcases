@@ -1,0 +1,654 @@
+@page "/"
+@implements IDisposable
+@inject LocalizationService L
+@inject MessengerStore Store
+@inject IDialogService DialogService
+@inject IToastService ToastService
+@inject IJSRuntime Js
+
+<PageTitle>@L.T("AppName")</PageTitle>
+
+<div class="bm-workspace @(Store.ShowDetailsPane ? "with-details" : "") @(_buzzing ? "bm-buzz" : "")">
+    <!-- Conversation List Pane -->
+    <section class="bm-list-pane @(_mobileShowChat ? "mobile-hidden" : "")" aria-label="@L.T("Nav.Chats")">
+        <header class="bm-list-header">
+            <div class="bm-row-between">
+                <div class="bm-title-group">
+                    <h1 class="bm-pane-title">@L.T("Nav.Chats")</h1>
+                    <Badge Text="@L.T("AppBadge")" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" />
+                </div>
+                <Button Icon="@FluentIcons.ChatAdd"
+                        Appearance="ButtonAppearance.Subtle"
+                        aria-label="@L.T("Action.NewChat")"
+                        title="@L.T("Action.NewChat")"
+                        OnClick="OpenNewChatDialog" />
+            </div>
+
+            <div class="bm-search-wrap">
+                <TextField @bind-Value="_searchQuery"
+                           BindValueEvent="oninput"
+                           Placeholder="@L.T("Search.Placeholder")"
+                           aria-label="@L.T("Search.Placeholder")">
+                    <StartAddon>
+                        <Icon Value="@FluentIcons.Search" />
+                    </StartAddon>
+                </TextField>
+            </div>
+
+            <div class="bm-filter-chips">
+                <Button Text="@L.T("Filter.All")" Appearance="@FilterAppearance("all")" Size="ButtonSize.Small" OnClick='() => SetFilter("all")' />
+                <Button Text="@L.T("Filter.Unread")" Appearance="@FilterAppearance("unread")" Size="ButtonSize.Small" OnClick='() => SetFilter("unread")' />
+                <Button Text="@L.T("Filter.Groups")" Appearance="@FilterAppearance("groups")" Size="ButtonSize.Small" OnClick='() => SetFilter("groups")' />
+                <Button Text="@L.T("Filter.Pinned")" Appearance="@FilterAppearance("pinned")" Size="ButtonSize.Small" OnClick='() => SetFilter("pinned")' />
+            </div>
+        </header>
+
+        <div class="bm-conv-scroll">
+            @{
+                var filtered = GetFilteredConversations();
+                var pinned = filtered.Where(c => c.IsPinned).ToList();
+                var recent = filtered.Where(c => !c.IsPinned).ToList();
+            }
+
+            @if (filtered.Count == 0)
+            {
+                <div class="bm-empty-state">
+                    <Icon Value="@FluentIcons.ChatDismiss" Class="bm-empty-icon" />
+                    <div class="bm-muted">@L.T("Empty.NoMatches")</div>
+                    <Button Text="@L.T("Empty.ResetFilter")" Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="ResetFilter" />
+                </div>
+            }
+            else
+            {
+                @if (pinned.Count > 0)
+                {
+                    <div class="bm-list-section-label">@L.T("Section.Pinned")</div>
+                    @foreach (var conv in pinned)
+                    {
+                        @RenderConversationItem(conv)
+                    }
+                }
+
+                @if (recent.Count > 0)
+                {
+                    <div class="bm-list-section-label">@L.T("Section.Recent")</div>
+                    @foreach (var conv in recent)
+                    {
+                        @RenderConversationItem(conv)
+                    }
+                }
+            }
+        </div>
+    </section>
+
+    <!-- Active Chat Thread -->
+    <section class="bm-thread-pane @(_mobileShowChat ? "mobile-visible" : "")" aria-label="Active conversation">
+        @if (Store.SelectedConversation is { } active)
+        {
+            <header class="bm-thread-header">
+                <div class="bm-thread-head-start">
+                    <Button Icon="@(L.IsPersian ? FluentIcons.ArrowRight : FluentIcons.ArrowLeft)"
+                            Appearance="ButtonAppearance.Subtle"
+                            Class="bm-mobile-only"
+                            aria-label="Back to chats"
+                            OnClick="() => _mobileShowChat = false" />
+
+                    <div class="bm-avatar-wrap">
+                        <Avatar Name="@L.Pick(active.TitleEn, active.TitleFa)"
+                                AutoColor
+                                Size="AvatarSize.Size40"
+                                Shape="@(active.Kind == ChatKind.Direct ? AvatarShape.Circle : AvatarShape.Square)" />
+                        @if (active.Kind == ChatKind.Direct)
+                        {
+                            <span class="bm-presence-dot @PresenceClass(active.Presence)"></span>
+                        }
+                    </div>
+
+                    <div class="bm-thread-meta">
+                        <div class="bm-thread-title-row">
+                            <span class="bm-thread-title">@L.Pick(active.TitleEn, active.TitleFa)</span>
+                            @if (active.IsMuted)
+                            {
+                                <Icon Value="@FluentIcons.AlertOff" Class="bm-inline-muted-icon" />
+                            }
+                        </div>
+                        <span class="bm-thread-subtitle">
+                            @if (active.IsTyping && Store.TypingIndicators)
+                            {
+                                <span class="bm-typing-text">@L.T("Status.Typing")</span>
+                            }
+                            else
+                            {
+                                @L.Pick(active.SubtitleEn, active.SubtitleFa)
+                            }
+                        </span>
+                    </div>
+                </div>
+
+                <div class="bm-thread-head-actions">
+                    <Button Icon="@FluentIcons.Call"
+                            Appearance="ButtonAppearance.Subtle"
+                            aria-label="@L.T("Header.Call")"
+                            title="@L.T("Header.Call")"
+                            OnClick="ShowDemoCallToast" />
+                    <Button Icon="@FluentIcons.Video"
+                            Appearance="ButtonAppearance.Subtle"
+                            aria-label="@L.T("Header.Video")"
+                            title="@L.T("Header.Video")"
+                            OnClick="ShowDemoCallToast" />
+                    <Button Icon="@FluentIcons.Alert"
+                            Appearance="ButtonAppearance.Subtle"
+                            aria-label="Buzz"
+                            title="Buzz!"
+                            OnClick="TriggerBuzz" />
+                    <Button Icon="@FluentIcons.Info"
+                            Appearance="@(Store.ShowDetailsPane ? ButtonAppearance.Outline : ButtonAppearance.Subtle)"
+                            aria-label="@L.T("Action.Details")"
+                            title="@L.T("Action.Details")"
+                            OnClick="ToggleDetailsPane" />
+                </div>
+            </header>
+
+            <div class="bm-messages-scroll" id="bm-messages-scroll">
+                <div class="bm-demo-banner">
+                    <MessageBar Intent="MessageBarIntent.Info" Rounded>
+                        @L.T("Header.DemoNote")
+                    </MessageBar>
+                </div>
+
+                @{
+                    string? lastDateGroup = null;
+                }
+
+                @foreach (var msg in active.Messages)
+                {
+                    var group = L.Pick(msg.DateGroupEn, msg.DateGroupFa);
+                    if (group != lastDateGroup)
+                    {
+                        lastDateGroup = group;
+                        <div class="bm-date-divider">
+                            <span>@group</span>
+                        </div>
+                    }
+
+                    @if (msg.Kind == MessageKind.System)
+                    {
+                        <div class="bm-system-msg">@L.Pick(msg.TextEn, msg.TextFa)</div>
+                    }
+                    else
+                    {
+                        <article class="bm-msg-row @(msg.IsMine ? "mine" : "theirs")">
+                            @if (!msg.IsMine)
+                            {
+                                <Avatar Name="@L.Pick(msg.SenderNameEn, msg.SenderNameFa)" AutoColor Size="AvatarSize.Size32" />
+                            }
+
+                            <div class="bm-msg-col">
+                                @if (!msg.IsMine && active.Kind != ChatKind.Direct)
+                                {
+                                    <span class="bm-msg-sender">@L.Pick(msg.SenderNameEn, msg.SenderNameFa)</span>
+                                }
+
+                                <div class="bm-bubble-wrap">
+                                    <div class="bm-bubble @(msg.IsMine ? "mine" : "theirs") @(msg.IsPinned ? "pinned" : "")">
+                                        @if (msg.IsPinned)
+                                        {
+                                            <div class="bm-msg-pin-flag">
+                                                <Icon Value="@FluentIcons.Pin" />
+                                                <span>@L.T("Filter.Pinned")</span>
+                                            </div>
+                                        }
+
+                                        <div class="bm-msg-text">@L.Pick(msg.TextEn, msg.TextFa)</div>
+
+                                        @if (msg.Attachment is { } att)
+                                        {
+                                            <div class="bm-attachment-card">
+                                                <div class="bm-attachment-kind">@att.Kind</div>
+                                                <div class="bm-attachment-info">
+                                                    <span class="bm-attachment-name">@att.FileName</span>
+                                                    <span class="bm-attachment-size">@att.SizeLabel</span>
+                                                </div>
+                                            </div>
+                                        }
+
+                                        <div class="bm-msg-meta">
+                                            <span>@msg.Timestamp</span>
+                                            @if (msg.IsMine && Store.ReadReceipts)
+                                            {
+                                                <Icon Value="@(msg.IsRead ? FluentIcons.CheckmarkCircle : FluentIcons.Checkmark)" Class="bm-read-icon" />
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="bm-msg-hover-actions">
+                                        <button type="button" class="bm-mini-action" title="Like" @onclick='() => Store.ToggleReaction(active.Id, msg.Id, "👍")'>👍</button>
+                                        <button type="button" class="bm-mini-action" title="Heart" @onclick='() => Store.ToggleReaction(active.Id, msg.Id, "❤️")'>❤️</button>
+                                        <button type="button" class="bm-mini-action" title="Fire" @onclick='() => Store.ToggleReaction(active.Id, msg.Id, "🔥")'>🔥</button>
+                                        <button type="button" class="bm-mini-action" title="@L.T("Action.Pin")" @onclick="() => Store.ToggleMessagePin(active.Id, msg.Id)">
+                                            <Icon Value="@FluentIcons.Pin" />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                @if (msg.Reactions.Count > 0)
+                                {
+                                    <div class="bm-reactions-row">
+                                        @foreach (var reaction in msg.Reactions)
+                                        {
+                                            <button type="button"
+                                                    class="bm-reaction-chip @(reaction.ReactedByMe ? "active" : "")"
+                                                    @onclick="() => Store.ToggleReaction(active.Id, msg.Id, reaction.Emoji)">
+                                                <span>@reaction.Emoji</span>
+                                                <span>@reaction.Count</span>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </article>
+                    }
+                }
+            </div>
+
+            <footer class="bm-composer-area">
+                <div class="bm-composer-box">
+                    <Popover>
+                        <Trigger>
+                            <Button Icon="@FluentIcons.Emoji"
+                                    Appearance="ButtonAppearance.Subtle"
+                                    aria-label="Emoji" />
+                        </Trigger>
+                        <Surface>
+                            <div class="bm-emoji-grid">
+                                @foreach (var emoji in _quickEmojis)
+                                {
+                                    <button type="button" class="bm-emoji-btn" @onclick="() => AppendEmoji(emoji)">@emoji</button>
+                                }
+                            </div>
+                        </Surface>
+                    </Popover>
+
+                    <Button Icon="@FluentIcons.Attach"
+                            Appearance="ButtonAppearance.Subtle"
+                            aria-label="@L.T("Action.Attach")"
+                            title="@L.T("Action.Attach")"
+                            OnClick="AttachSampleFile" />
+
+                    <textarea id="bm-composer-input"
+                              class="bm-composer-input"
+                              rows="1"
+                              placeholder="@L.T("Composer.Placeholder")"
+                              @bind="_draftText"
+                              @bind:event="oninput"
+                              @onkeydown="HandleComposerKeyDown"></textarea>
+
+                    <Button Icon="@FluentIcons.Send"
+                            Text="@L.T("Action.Send")"
+                            Appearance="ButtonAppearance.Primary"
+                            Disabled="@string.IsNullOrWhiteSpace(_draftText)"
+                            OnClick="SendCurrentMessage" />
+                </div>
+                <div class="bm-composer-hint">@L.T("Composer.Hint")</div>
+            </footer>
+        }
+        else
+        {
+            <div class="bm-empty-state bm-full-center">
+                <Icon Value="@FluentIcons.ChatMultiple" Class="bm-empty-icon" />
+                <div class="bm-muted">@L.T("Empty.SelectChat")</div>
+            </div>
+        }
+    </section>
+
+    <!-- Details Side Pane -->
+    @if (Store.ShowDetailsPane && Store.SelectedConversation is { } details)
+    {
+        <aside class="bm-details-pane" aria-label="@L.T("Details.Title")">
+            <header class="bm-details-header">
+                <h2 class="bm-section-title">@L.T("Details.Title")</h2>
+                <Button Icon="@FluentIcons.Dismiss"
+                        Appearance="ButtonAppearance.Subtle"
+                        Size="ButtonSize.Small"
+                        aria-label="@L.T("Action.Close")"
+                        OnClick="() => Store.ShowDetailsPane = false" />
+            </header>
+
+            <div class="bm-details-hero">
+                <Avatar Name="@L.Pick(details.TitleEn, details.TitleFa)"
+                        AutoColor
+                        Size="AvatarSize.Size64"
+                        Shape="@(details.Kind == ChatKind.Direct ? AvatarShape.Circle : AvatarShape.Square)" />
+                <div class="bm-details-name">@L.Pick(details.TitleEn, details.TitleFa)</div>
+                <div class="bm-muted" style="font-size: 12px;">@L.Pick(details.SubtitleEn, details.SubtitleFa)</div>
+                <div class="bm-details-quick-actions">
+                    <Button Icon="@(details.IsMuted ? FluentIcons.AlertOn : FluentIcons.AlertOff)"
+                            Text="@(details.IsMuted ? L.T("Action.Unmute") : L.T("Action.Mute"))"
+                            Appearance="ButtonAppearance.Outline"
+                            Size="ButtonSize.Small"
+                            OnClick="() => Store.ToggleMute(details.Id)" />
+                    <Button Icon="@FluentIcons.Pin"
+                            Text="@(details.IsPinned ? L.T("Action.Unpin") : L.T("Action.Pin"))"
+                            Appearance="ButtonAppearance.Outline"
+                            Size="ButtonSize.Small"
+                            OnClick="() => Store.TogglePin(details.Id)" />
+                </div>
+            </div>
+
+            <div class="bm-details-tabs">
+                <button type="button" class="bm-seg-btn @(_detailsTab == "overview" ? "active" : "")" @onclick='() => _detailsTab = "overview"'>@L.T("Details.Overview")</button>
+                <button type="button" class="bm-seg-btn @(_detailsTab == "files" ? "active" : "")" @onclick='() => _detailsTab = "files"'>@L.T("Details.Files")</button>
+                <button type="button" class="bm-seg-btn @(_detailsTab == "members" ? "active" : "")" @onclick='() => _detailsTab = "members"'>@L.T("Details.Members")</button>
+            </div>
+
+            <div class="bm-details-scroll">
+                @if (_detailsTab == "overview")
+                {
+                    <div class="bm-details-card">
+                        <div class="bm-row-between">
+                            <span class="bm-detail-label">@L.T("Details.Notifications")</span>
+                            <Switch Value="@(!details.IsMuted)" ValueChanged="(bool v) => { details.IsMuted = !v; Store.NotifyChanged(); }" />
+                        </div>
+                    </div>
+
+                    <div class="bm-details-section">
+                        <div class="bm-list-section-label">@L.T("Details.PinnedMsgs")</div>
+                        @{
+                            var pinnedMsgs = details.Messages.Where(m => m.IsPinned).ToList();
+                        }
+                        @if (pinnedMsgs.Count == 0)
+                        {
+                            <div class="bm-muted" style="font-size: 12px;">@L.T("Details.NoPinned")</div>
+                        }
+                        else
+                        {
+                            @foreach (var pm in pinnedMsgs)
+                            {
+                                <div class="bm-pinned-preview">
+                                    <div class="bm-pinned-author">@L.Pick(pm.SenderNameEn, pm.SenderNameFa) · @pm.Timestamp</div>
+                                    <div class="bm-pinned-text">@L.Pick(pm.TextEn, pm.TextFa)</div>
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <div class="bm-details-section">
+                        <Button Text="@L.T("Action.ClearChat")"
+                                Icon="@FluentIcons.Delete"
+                                Appearance="ButtonAppearance.Outline"
+                                Size="ButtonSize.Small"
+                                OnClick="() => ClearActiveChat(details.Id)" />
+                    </div>
+                }
+                else if (_detailsTab == "files")
+                {
+                    @if (details.SharedFiles.Count == 0)
+                    {
+                        <div class="bm-muted" style="font-size: 12px;">@L.T("Details.NoFiles")</div>
+                    }
+                    else
+                    {
+                        <div class="bm-file-list">
+                            @foreach (var file in details.SharedFiles)
+                            {
+                                <div class="bm-attachment-card">
+                                    <div class="bm-attachment-kind">@file.Kind</div>
+                                    <div class="bm-attachment-info">
+                                        <span class="bm-attachment-name">@file.FileName</span>
+                                        <span class="bm-attachment-size">@L.Pick(file.MetaEn, file.MetaFa)</span>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="bm-member-list">
+                        @foreach (var memberId in details.MemberIds)
+                        {
+                            if (memberId == "me")
+                            {
+                                <div class="bm-member-row">
+                                    <div class="bm-avatar-wrap">
+                                        <Avatar Name="@L.Pick(Store.MyNameEn, Store.MyNameFa)" AutoColor Size="AvatarSize.Size32" />
+                                        <span class="bm-presence-dot @PresenceClass(Store.MyStatus)"></span>
+                                    </div>
+                                    <div class="bm-member-meta">
+                                        <span class="bm-item-title">@L.Pick(Store.MyNameEn, Store.MyNameFa)</span>
+                                        <span class="bm-item-sub">@Store.MyHandle</span>
+                                    </div>
+                                </div>
+                            }
+                            else if (Store.GetContact(memberId) is { } m)
+                            {
+                                <div class="bm-member-row">
+                                    <div class="bm-avatar-wrap">
+                                        <Avatar Name="@L.Pick(m.NameEn, m.NameFa)" AutoColor Size="AvatarSize.Size32" />
+                                        <span class="bm-presence-dot @PresenceClass(m.Status)"></span>
+                                    </div>
+                                    <div class="bm-member-meta">
+                                        <span class="bm-item-title">@L.Pick(m.NameEn, m.NameFa)</span>
+                                        <span class="bm-item-sub">@L.Pick(m.RoleEn, m.RoleFa)</span>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+            </div>
+        </aside>
+    }
+</div>
+
+@code {
+    private string? _searchQuery = string.Empty;
+    private string _filter = "all";
+    private string _draftText = string.Empty;
+    private string _detailsTab = "overview";
+    private bool _mobileShowChat;
+    private bool _buzzing;
+    private bool _shouldScrollBottom = true;
+
+    private readonly string[] _quickEmojis = ["👍", "❤️", "😂", "🔥", "🎉", "👏", "🚀", "✨", "😄", "🙏", "👀", "💯"];
+
+    protected override void OnInitialized()
+    {
+        L.Changed += OnStateChanged;
+        Store.Changed += OnStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_shouldScrollBottom)
+        {
+            _shouldScrollBottom = false;
+            try
+            {
+                await Js.InvokeVoidAsync("bluentMessenger.scrollToBottom", "bm-messages-scroll");
+            }
+            catch { }
+        }
+    }
+
+    private RenderFragment RenderConversationItem(ChatConversation conv) => __builder =>
+    {
+        var last = conv.Messages.LastOrDefault();
+        var isSelected = Store.SelectedConversation?.Id == conv.Id;
+
+        <button type="button"
+                class="bm-conv-item @(isSelected ? "selected" : "") @(Store.CompactChatList ? "compact" : "")"
+                @onclick="() => SelectChat(conv.Id)">
+            <div class="bm-avatar-wrap">
+                <Avatar Name="@L.Pick(conv.TitleEn, conv.TitleFa)"
+                        AutoColor
+                        Size="@(Store.CompactChatList ? AvatarSize.Size32 : AvatarSize.Size40)"
+                        Shape="@(conv.Kind == ChatKind.Direct ? AvatarShape.Circle : AvatarShape.Square)" />
+                @if (conv.Kind == ChatKind.Direct)
+                {
+                    <span class="bm-presence-dot @PresenceClass(conv.Presence)"></span>
+                }
+            </div>
+            <div class="bm-conv-meta">
+                <div class="bm-row-between">
+                    <span class="bm-item-title">@L.Pick(conv.TitleEn, conv.TitleFa)</span>
+                    <span class="bm-item-time">@(last?.Timestamp ?? "")</span>
+                </div>
+                <div class="bm-row-between">
+                    <span class="bm-item-sub">
+                        @if (conv.IsTyping && Store.TypingIndicators)
+                        {
+                            <span class="bm-typing-text">@L.T("Status.Typing")</span>
+                        }
+                        else if (last is not null)
+                        {
+                            @L.Pick(last.TextEn, last.TextFa)
+                        }
+                    </span>
+                    <div class="bm-item-badges">
+                        @if (conv.IsMuted)
+                        {
+                            <Icon Value="@FluentIcons.AlertOff" Class="bm-inline-muted-icon" />
+                        }
+                        @if (conv.UnreadCount > 0)
+                        {
+                            <Badge Text="@conv.UnreadCount.ToString()" Appearance="BadgeAppearance.Filled" Color="BadgeColor.Brand" />
+                        }
+                    </div>
+                </div>
+            </div>
+        </button>
+    };
+
+    private List<ChatConversation> GetFilteredConversations()
+    {
+        IEnumerable<ChatConversation> query = Store.Conversations;
+
+        query = _filter switch
+        {
+            "unread" => query.Where(c => c.UnreadCount > 0),
+            "groups" => query.Where(c => c.Kind != ChatKind.Direct),
+            "pinned" => query.Where(c => c.IsPinned),
+            _ => query
+        };
+
+        if (!string.IsNullOrWhiteSpace(_searchQuery))
+        {
+            var term = _searchQuery.Trim();
+            query = query.Where(c =>
+                c.TitleEn.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                c.TitleFa.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                c.Messages.Any(m =>
+                    m.TextEn.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    m.TextFa.Contains(term, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        return query.ToList();
+    }
+
+    private void SetFilter(string filter) => _filter = filter;
+    private void ResetFilter() { _filter = "all"; _searchQuery = string.Empty; }
+
+    private ButtonAppearance FilterAppearance(string key) =>
+        _filter == key ? ButtonAppearance.Primary : ButtonAppearance.Subtle;
+
+    private void SelectChat(string id)
+    {
+        Store.SelectConversation(id);
+        _mobileShowChat = true;
+        _shouldScrollBottom = true;
+    }
+
+    private void ToggleDetailsPane()
+    {
+        Store.ShowDetailsPane = !Store.ShowDetailsPane;
+    }
+
+    private void SendCurrentMessage()
+    {
+        if (Store.SelectedConversation is not { } active || string.IsNullOrWhiteSpace(_draftText)) return;
+        Store.SendMessage(active.Id, _draftText, L.IsPersian);
+        _draftText = string.Empty;
+        _shouldScrollBottom = true;
+    }
+
+    private void HandleComposerKeyDown(KeyboardEventArgs e)
+    {
+        if (Store.EnterToSend && e.Key == "Enter" && !e.ShiftKey)
+        {
+            SendCurrentMessage();
+        }
+    }
+
+    private void AppendEmoji(string emoji)
+    {
+        _draftText += emoji;
+    }
+
+    private void AttachSampleFile()
+    {
+        if (Store.SelectedConversation is not { } active) return;
+        Store.SendMessage(
+            active.Id,
+            L.Pick("Shared a design preview file.", "یک فایل پیش‌نمایش طراحی به اشتراک گذاشته شد."),
+            L.IsPersian,
+            new ChatAttachment
+            {
+                FileName = $"bluent-preview-{DateTime.Now:HHmm}.pdf",
+                SizeLabel = "1.4 MB",
+                Kind = "PDF"
+            });
+        _shouldScrollBottom = true;
+    }
+
+    private async Task OpenNewChatDialog()
+    {
+        var result = await DialogService.ShowAsync<NewChatDialog>(
+            L.T("NewChat.Title"),
+            new Dictionary<string, object?>(),
+            cfg => cfg.SetSize(DialogSize.Small).SetCloseButton(true));
+
+        if (result is string)
+        {
+            _mobileShowChat = true;
+            _shouldScrollBottom = true;
+        }
+    }
+
+    private void ShowDemoCallToast()
+    {
+        _ = ToastService.ShowAsync(L.T("Toast.DemoCall"), c => c.SetIntend(ToastIntend.Info));
+    }
+
+    private async Task TriggerBuzz()
+    {
+        _buzzing = true;
+        StateHasChanged();
+        _ = ToastService.ShowAsync(L.T("Toast.Buzz"), c => c.SetIntend(ToastIntend.Warning));
+        await Task.Delay(450);
+        _buzzing = false;
+        StateHasChanged();
+    }
+
+    private void ClearActiveChat(string conversationId)
+    {
+        Store.ClearMessages(conversationId);
+        _ = ToastService.ShowAsync(L.T("Toast.Cleared"), c => c.SetIntend(ToastIntend.Info));
+    }
+
+    private string PresenceClass(PresenceStatus status) => status switch
+    {
+        PresenceStatus.Available => "available",
+        PresenceStatus.Busy => "busy",
+        PresenceStatus.Away => "away",
+        _ => "offline"
+    };
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        L.Changed -= OnStateChanged;
+        Store.Changed -= OnStateChanged;
+    }
+}

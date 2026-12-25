@@ -14,8 +14,19 @@ A local-first financial & liquidity command center following **Microsoft Fluent 
 - `Bluent.UI.Diagrams` (`Diagram`, `DrawingCanvas`, `DrawRectangleNodeTool`, `DrawCircleNodeTool`, `DrawDiagramConnectorTool`)
 - `Bluent.UI.Utilities` (`AppBusyIndicator`)
 
+### 2. Bluent Messenger (`src/Messenger`)
+A modern, minimal messenger look-and-feel showcase powered purely by dummy in-memory data — designed to highlight **Bluent v3** surfaces, typography, presence, reactions, themes, and RTL ergonomics without backend complexity.
+
+**Highlights:**
+- Slim Fluent navigation rail (**Chats**, **Contacts**, **Settings**) with live unread badge
+- Conversation list with instant search, filter chips (`All`, `Unread`, `Groups`, `Pinned`), compact density toggle, and typing/presence indicators
+- Message thread with date dividers, bubbles, attachments, hover reactions, message pinning, emoji picker popover, sample file attach, and a classic **Buzz** shake button
+- Toggleable Details pane (overview/mute/pin/pinned messages, shared files, members)
+- Contacts directory & Appearance/Preferences page with instant **Light / Dark / Brand** themes and **English LTR ↔ Persian RTL**
+
 ## Run Locally
 
 ```bash
 dotnet run --project src/CashflowStudio/Bluent.CashflowStudio.csproj
+dotnet run --project src/Messenger/Bluent.Messenger.csproj
 ```

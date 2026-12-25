@@ -29,13 +29,18 @@ jobs:
       - name: Publish Bluent Cashflow Studio
         run: dotnet publish src/CashflowStudio/Bluent.CashflowStudio.csproj -c Release -o publish/cashflow-studio
 
+      - name: Publish Bluent Messenger
+        run: dotnet publish src/Messenger/Bluent.Messenger.csproj -c Release -o publish/messenger
+
       - name: Assemble GitHub Pages site
         run: |
-          mkdir -p site/cashflow-studio
+          mkdir -p site/cashflow-studio site/messenger
           cp site-root/index.html site/index.html
           cp site-root/404.html site/404.html
           cp -r publish/cashflow-studio/wwwroot/. site/cashflow-studio/
+          cp -r publish/messenger/wwwroot/. site/messenger/
           sed -i 's|<base href="/" />|<base href="/Bluent.Showcases/cashflow-studio/" />|g' site/cashflow-studio/index.html
+          sed -i 's|<base href="/" />|<base href="/Bluent.Showcases/messenger/" />|g' site/messenger/index.html
           touch site/.nojekyll
 
       - name: Setup Pages

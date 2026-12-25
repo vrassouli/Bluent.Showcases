@@ -18,13 +18,14 @@
             .muted { color: #bdbdbd !important; }
             .btn-secondary { background: #292929 !important; color: #f5f5f5 !important; border-color: #525252 !important; }
         }
-        .wrap { max-width: 720px; width: 100%; }
+        .wrap { max-width: 780px; width: 100%; }
         .badge {
             display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
             background: rgba(15, 108, 189, 0.14); color: #0f6cbd; margin-bottom: 12px;
         }
         h1 { margin: 0 0 8px; font-size: 28px; font-weight: 600; }
         .muted { color: #616161; font-size: 14px; line-height: 1.5; margin: 0 0 24px; }
+        .grid { display: grid; gap: 14px; }
         .card {
             background: #ffffff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 22px 24px;
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
@@ -48,16 +49,28 @@
         <span class="badge">Bluent v3.0.0-beta.2 · Frontend-Only Showcases</span>
         <h1>Bluent Showcases</h1>
         <p class="muted">Real-world, 100% client-side Blazor WebAssembly applications built with Microsoft Fluent 2 design principles and the Bluent v3 NuGet packages.</p>
-        <section class="card">
-            <h2>Bluent Cashflow Studio</h2>
-            <p class="muted" style="margin-bottom: 0;">
-                Executive financial &amp; cashflow command center featuring virtualized DataGrid, Charts, interactive Diagrams, PropertyEditor, Wizard, Drawer, Privacy OTP Mask, What-If Forecast, Dark/Brand themes, and instant English (LTR) / Persian (RTL) switching — stored locally in browser storage.
-            </p>
-            <div class="actions">
-                <a class="btn" href="./cashflow-studio/">Launch Cashflow Studio</a>
-                <a class="btn btn-secondary" href="https://github.com/vrassouli/Bluent.Showcases" target="_blank" rel="noopener">View Source on GitHub</a>
-            </div>
-        </section>
+        <div class="grid">
+            <section class="card">
+                <h2>Bluent Cashflow Studio</h2>
+                <p class="muted" style="margin-bottom: 0;">
+                    Executive financial &amp; cashflow command center featuring virtualized DataGrid, Charts, interactive Diagrams, PropertyEditor, Wizard, Drawer, Privacy OTP Mask, What-If Forecast, Dark/Brand themes, and instant English (LTR) / Persian (RTL) switching — stored locally in browser storage.
+                </p>
+                <div class="actions">
+                    <a class="btn" href="./cashflow-studio/">Launch Cashflow Studio</a>
+                    <a class="btn btn-secondary" href="https://github.com/vrassouli/Bluent.Showcases" target="_blank" rel="noopener">View Source on GitHub</a>
+                </div>
+            </section>
+            <section class="card">
+                <h2>Bluent Messenger</h2>
+                <p class="muted" style="margin-bottom: 0;">
+                    Modern, minimal Fluent 2 messenger look-and-feel showcase powered by dummy data — featuring instant search &amp; filter chips, presence badges, message bubbles, reactions, emoji &amp; file preview composer, details pane, People directory, Light/Dark/Brand themes, English (LTR) / Persian (RTL), and a classic Buzz button nod.
+                </p>
+                <div class="actions">
+                    <a class="btn" href="./messenger/">Launch Messenger</a>
+                    <a class="btn btn-secondary" href="https://github.com/vrassouli/Bluent.Showcases/tree/main/src/Messenger" target="_blank" rel="noopener">View Messenger Source</a>
+                </div>
+            </section>
+        </div>
     </main>
 </body>
 </html>

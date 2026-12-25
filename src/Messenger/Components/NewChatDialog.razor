@@ -1,0 +1,61 @@
+@inject LocalizationService L
+@inject MessengerStore Store
+
+<div class="bm-dialog-body">
+    <p class="bm-muted" style="margin: 0 0 12px; font-size: 13px;">
+        @L.T("NewChat.Subtitle")
+    </p>
+    <div class="bm-newchat-list">
+        @foreach (var contact in Store.Contacts)
+        {
+            <button type="button" class="bm-newchat-item" @onclick="() => StartWith(contact.Id)">
+                <div class="bm-avatar-wrap">
+                    <Avatar Name="@L.Pick(contact.NameEn, contact.NameFa)" AutoColor Size="AvatarSize.Size36" />
+                    <span class="bm-presence-dot @PresenceClass(contact.Status)"></span>
+                </div>
+                <div class="bm-newchat-meta">
+                    <div class="bm-row-between">
+                        <span class="bm-item-title">@L.Pick(contact.NameEn, contact.NameFa)</span>
+                        <Badge Text="@StatusLabel(contact.Status)" Appearance="BadgeAppearance.Tint" Color="@StatusBadgeColor(contact.Status)" />
+                    </div>
+                    <span class="bm-item-sub">@L.Pick(contact.RoleEn, contact.RoleFa) · @contact.Handle</span>
+                </div>
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    public Dialog? Dialog { get; set; }
+
+    private void StartWith(string contactId)
+    {
+        Store.StartOrOpenDirectChat(contactId);
+        Dialog?.Close(contactId);
+    }
+
+    private string PresenceClass(PresenceStatus status) => status switch
+    {
+        PresenceStatus.Available => "available",
+        PresenceStatus.Busy => "busy",
+        PresenceStatus.Away => "away",
+        _ => "offline"
+    };
+
+    private string StatusLabel(PresenceStatus status) => status switch
+    {
+        PresenceStatus.Available => L.T("Status.Available"),
+        PresenceStatus.Busy => L.T("Status.Busy"),
+        PresenceStatus.Away => L.T("Status.Away"),
+        _ => L.T("Status.Offline")
+    };
+
+    private BadgeColor StatusBadgeColor(PresenceStatus status) => status switch
+    {
+        PresenceStatus.Available => BadgeColor.Success,
+        PresenceStatus.Busy => BadgeColor.Danger,
+        PresenceStatus.Away => BadgeColor.Warning,
+        _ => BadgeColor.Subtle
+    };
+}

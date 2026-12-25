@@ -1,0 +1,214 @@
+@page "/settings"
+@implements IDisposable
+@inject LocalizationService L
+@inject MessengerStore Store
+@inject IBluentTheme Theme
+@inject IToastService ToastService
+@inject IJSRuntime Js
+
+<PageTitle>@L.T("Settings.Title") · @L.T("AppName")</PageTitle>
+
+<div class="bm-subpage">
+    <div class="bm-subpage-inner bm-settings-narrow">
+        <header class="bm-subpage-header">
+            <div>
+                <h1 class="bm-page-title">@L.T("Settings.Title")</h1>
+                <p class="bm-page-subtitle">@L.T("Settings.Subtitle")</p>
+            </div>
+            <Button Text="@L.T("Settings.ResetDemo")"
+                    Icon="@FluentIcons.ArrowReset"
+                    Appearance="ButtonAppearance.Outline"
+                    OnClick="ResetDemo" />
+        </header>
+
+        <section class="bm-settings-card">
+            <h2 class="bm-section-title">@L.T("Settings.Profile")</h2>
+            <div class="bm-settings-profile">
+                <div class="bm-avatar-wrap">
+                    <Avatar Name="@L.Pick(Store.MyNameEn, Store.MyNameFa)" AutoColor Size="AvatarSize.Size64" />
+                    <span class="bm-presence-dot @PresenceClass(Store.MyStatus)"></span>
+                </div>
+                <div style="flex: 1; display: flex; flex-direction: column; gap: 10px;">
+                    <div class="bm-item-title" style="font-size: 16px;">@L.Pick(Store.MyNameEn, Store.MyNameFa)</div>
+                    <div class="bm-item-sub">@Store.MyHandle</div>
+                    <div class="bm-field-row">
+                        <TextField Value="@(L.IsPersian ? Store.MyStatusNoteFa : Store.MyStatusNoteEn)"
+                                   ValueChanged="UpdateStatusNote"
+                                   BindValueEvent="oninput"
+                                   Placeholder="@L.T("Settings.StatusNote")" />
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="bm-settings-card">
+            <h2 class="bm-section-title">@L.T("Settings.Appearance")</h2>
+            <div class="bm-setting-row">
+                <div>
+                    <div class="bm-item-title">@L.T("Settings.ThemeMode")</div>
+                    <div class="bm-item-sub">Light / Dark Fluent 2 surface tokens</div>
+                </div>
+                <Switch @bind-Value="IsDark" />
+            </div>
+
+            <div class="bm-setting-row">
+                <div>
+                    <div class="bm-item-title">@L.T("Settings.Direction")</div>
+                    <div class="bm-item-sub">English (LTR) ↔ فارسی (RTL)</div>
+                </div>
+                <Button Text="@L.T("Action.Language")"
+                        Icon="@FluentIcons.LocalLanguage"
+                        Appearance="ButtonAppearance.Outline"
+                        Size="ButtonSize.Small"
+                        OnClick="ToggleLanguage" />
+            </div>
+
+            <div class="bm-setting-row">
+                <div>
+                    <div class="bm-item-title">@L.T("Settings.CompactList")</div>
+                    <div class="bm-item-sub">Toggle compact avatar density in the chat list</div>
+                </div>
+                <Switch Value="@Store.CompactChatList" ValueChanged="(bool v) => { Store.CompactChatList = v; Store.NotifyChanged(); }" />
+            </div>
+
+            <div class="bm-setting-row" style="flex-direction: column; align-items: flex-start; gap: 10px;">
+                <div class="bm-item-title">@L.T("Settings.BrandAccent")</div>
+                <div class="bm-accent-row">
+                    @foreach (var item in _brandThemes)
+                    {
+                        <button type="button" class="bm-swatch-btn" @onclick="() => ApplyBrand(item.Key)">
+                            <span class="bm-swatch-dot" style="background-color: @item.Hex"></span>
+                            <span>@item.Name</span>
+                        </button>
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section class="bm-settings-card">
+            <h2 class="bm-section-title">@L.T("Settings.Privacy")</h2>
+            <div class="bm-setting-row">
+                <div class="bm-item-title">@L.T("Settings.ReadReceipts")</div>
+                <Switch Value="@Store.ReadReceipts" ValueChanged="(bool v) => { Store.ReadReceipts = v; Store.NotifyChanged(); }" />
+            </div>
+            <div class="bm-setting-row">
+                <div class="bm-item-title">@L.T("Settings.TypingIndicators")</div>
+                <Switch Value="@Store.TypingIndicators" ValueChanged="(bool v) => { Store.TypingIndicators = v; Store.NotifyChanged(); }" />
+            </div>
+            <div class="bm-setting-row">
+                <div class="bm-item-title">@L.T("Settings.EnterToSend")</div>
+                <Switch Value="@Store.EnterToSend" ValueChanged="(bool v) => { Store.EnterToSend = v; Store.NotifyChanged(); }" />
+            </div>
+        </section>
+
+        <section class="bm-settings-card">
+            <h2 class="bm-section-title">@L.T("Settings.ComponentsTitle")</h2>
+            <div class="bm-tag-cloud">
+                @foreach (var name in _components)
+                {
+                    <Badge Text="@name" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" />
+                }
+            </div>
+        </section>
+    </div>
+</div>
+
+@code {
+    private bool _isDark;
+
+    private readonly (string Key, string Name, string Hex)[] _brandThemes =
+    [
+        ("default", "Fluent Blue", "#0F6CBD"),
+        ("teams", "Indigo", "#5B5FC7"),
+        ("excel", "Emerald", "#107C41"),
+        ("outlook", "Azure", "#0078D4"),
+        ("office", "Coral", "#D83B01"),
+        ("powerapps", "Plum", "#742774")
+    ];
+
+    private readonly string[] _components =
+    [
+        "Avatar", "Badge", "Button", "Dialog", "Icon", "MessageBar",
+        "Popover", "Switch", "Tag", "TextField", "Toast", "AppBusyIndicator",
+        "IBluentTheme (Light/Dark/Brand/RTL)"
+    ];
+
+    private bool IsDark
+    {
+        get => _isDark;
+        set
+        {
+            if (_isDark == value) return;
+            _isDark = value;
+            _ = ApplyModeAsync();
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        L.Changed += OnStateChanged;
+        Store.Changed += OnStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var saved = await Js.InvokeAsync<string?>("bluentMessenger.getItem", "bm_theme_mode");
+            _isDark = saved == "dark";
+            StateHasChanged();
+        }
+    }
+
+    private async Task ApplyModeAsync()
+    {
+        var mode = _isDark ? "dark" : "light";
+        await Theme.SetThemeModeAsync(mode);
+        await Js.InvokeVoidAsync("bluentMessenger.setItem", "bm_theme_mode", mode);
+    }
+
+    private async Task ApplyBrand(string key)
+    {
+        await Theme.SetThemeAsync(key);
+        await Js.InvokeVoidAsync("bluentMessenger.setItem", "bm_theme_brand", key);
+        _ = ToastService.ShowAsync(L.T("Toast.Saved"), c => c.SetIntend(ToastIntend.Success));
+    }
+
+    private async Task ToggleLanguage()
+    {
+        L.SetLanguage(!L.IsPersian);
+        await Theme.SetDirectionAsync(L.Direction);
+        await Js.InvokeVoidAsync("bluentMessenger.setDocumentLang", L.LanguageCode, L.Direction);
+        await Js.InvokeVoidAsync("bluentMessenger.setItem", "bm_lang", L.LanguageCode);
+    }
+
+    private void UpdateStatusNote(string? value)
+    {
+        var note = value ?? string.Empty;
+        if (L.IsPersian) Store.MyStatusNoteFa = note;
+        else Store.MyStatusNoteEn = note;
+        Store.NotifyChanged();
+    }
+
+    private void ResetDemo()
+    {
+        Store.ResetDemo();
+        _ = ToastService.ShowAsync(L.T("Toast.Reset"), c => c.SetIntend(ToastIntend.Info));
+    }
+
+    private string PresenceClass(PresenceStatus status) => status switch
+    {
+        PresenceStatus.Available => "available",
+        PresenceStatus.Busy => "busy",
+        PresenceStatus.Away => "away",
+        _ => "offline"
+    };
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        L.Changed -= OnStateChanged;
+        Store.Changed -= OnStateChanged;
+    }
+}

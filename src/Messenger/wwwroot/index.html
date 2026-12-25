@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" data-bui-theme="light" dir="ltr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bluent Messenger</title>
+    <base href="/" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F6CBD'/%3E%3Cpath d='M9 11.5C9 10.12 10.12 9 11.5 9h9C21.88 9 23 10.12 23 11.5v6.5c0 1.38-1.12 2.5-2.5 2.5H15l-4.2 3.3c-.33.26-.8.02-.8-.39V20.5h.5C9.67 20.5 9 19.38 9 18v-6.5z' fill='white'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="_content/Bluent.UI/bluent.ui.theme.default.min.css" rel="stylesheet" />
+    <link href="_content/Bluent.UI/bluent.ui.components.min.css" rel="stylesheet" />
+    <link href="css/app.css" rel="stylesheet" />
+</head>
+<body>
+    <div id="app">
+        <div class="boot-splash">
+            <div class="boot-spinner"></div>
+            <div class="boot-title">Bluent Messenger</div>
+            <div class="boot-subtitle">Loading showcase workspace...</div>
+        </div>
+    </div>
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">&#x2715;</span>
+    </div>
+    <script>
+        (function (l) {
+            if (l.search[1] === '/') {
+                var decoded = l.search.slice(1).split('&').map(function (s) {
+                    return s.replace(/~and~/g, '&');
+                }).join('?');
+                window.history.replaceState(null, null, l.pathname.slice(0, -1) + decoded + l.hash);
+            }
+        }(window.location));
+    </script>
+    <script src="js/messenger.js"></script>
+    <script src="_framework/blazor.webassembly.js"></script>
+</body>
+</html>
