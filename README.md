@@ -1,13 +1,13 @@
 # Bluent Showcases
 
-Standalone, frontend-only Blazor WebAssembly showcase applications consuming the published **Bluent v3 (`3.0.0-beta.2`)** NuGet packages directly from NuGet.org.
+Standalone, frontend-only Blazor WebAssembly showcase applications consuming the published **Bluent v3 (`3.0.0-beta.3`)** NuGet packages directly from NuGet.org.
 
 ## Showcases
 
 ### 1. Cashflow Studio (`src/CashflowStudio`)
 A local-first financial & liquidity command center following **Microsoft Fluent 2 Design** principles with zero backend required (`localStorage` + JSON/CSV import-export, instant **Light / Dark / Brand** themes, and **English LTR ↔ Persian RTL** switching).
 
-**Packages exercised (`3.0.0-beta.2`):**
+**Packages exercised (`3.0.0-beta.3`):**
 - `Bluent.UI.Core`
 - `Bluent.UI` (`NavList`, `Breadcrumb`, `TileLayout`, `Card`, `Badge`, `MessageBar`, `ProgressBar`, `ActionCard`, `DataGrid`, `DataPager`, `Toolbar`, `TextField`, `NumericField`, `DateField`, `TimeField`, `MaskedField`, `OtpField`, `SelectField`, `RadioGroup`, `Checkbox`, `Switch`, `Slider`, `RangeSlider`, `Tag`, `TabList`, `Accordion`, `Calendar`, `Wizard`, `Drawer`, `Dialog`, `Popover`, `Toast`, `Tree`, `FileSelect`, `Avatar`, `Skeleton`, `PropertyEditor`)
 - `Bluent.UI.Charts` (`Chart`, `Dataset`, `Gauge`, `Legend`, `Title`, `Tooltip`)
@@ -26,7 +26,7 @@ A modern, minimal messenger look-and-feel showcase powered purely by dummy in-me
 - Contacts directory & Appearance/Preferences page with instant **Light / Dark / Brand** themes and **English LTR ↔ Persian RTL**
 
 ### 3. PuyaStudio (`src/PuyaStudio`)
-A desktop-first, strictly English/LTR low-code BPMN 2.0, Phase 1 XML UI (`.uin`), and Data Connector (`.dcn`) engineering IDE showcase built on **Bluent v3 (`3.0.0-beta.2`)** with pure in-memory mock data and a responsive **Mobile Companion Dashboard** on viewports `< 768px`.
+A desktop-first, strictly English/LTR low-code BPMN 2.0, Phase 1 XML UI (`.uin`), and Data Connector (`.dcn`) engineering IDE showcase built on **Bluent v3 (`3.0.0-beta.3`)** with pure in-memory mock data and a responsive **Mobile Companion Dashboard** on viewports `< 768px`.
 
 **Highlights & Bluent v3 Components:**
 - **Desktop IDE Shell**: `SplitPanelContainer` + `DockPanel` / `DockBar` / `DockContainer` (Pinned & Floating modes) for Project Explorer (`Tree` / `TreeItem`), Contextual Inspector (`PropertyEditor` with `CommandManager` Undo/Redo), and Bottom Workbench (`TabList` for Problems, Console, Output)
