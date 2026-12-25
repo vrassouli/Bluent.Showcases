@@ -1,0 +1,485 @@
+@page "/rooms"
+@implements IDisposable
+@inject LocalizationService L
+@inject MessengerStore Store
+@inject IDialogService DialogService
+@inject IToastService ToastService
+@inject NavigationManager Navigation
+@inject IJSRuntime Js
+
+<PageTitle>@L.T("Rooms.Title") · @L.T("AppName")</PageTitle>
+
+<div class="bm-workspace @(Store.ShowRoomParticipantsPane ? "with-details" : "") @(_buzzing ? "bm-buzz" : "")">
+    <!-- Rooms Directory & Joined List -->
+    <section class="bm-list-pane @(_mobileShowRoom ? "mobile-hidden" : "")" aria-label="@L.T("Rooms.Title")">
+        <header class="bm-list-header">
+            <div class="bm-row-between">
+                <div class="bm-title-group">
+                    <h1 class="bm-pane-title">@L.T("Rooms.Title")</h1>
+                    <Badge Text="@Store.Rooms.Count.ToString()" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" />
+                </div>
+                <Button Icon="@FluentIcons.Add"
+                        Text="@L.T("Rooms.Create")"
+                        Appearance="ButtonAppearance.Subtle"
+                        Size="ButtonSize.Small"
+                        OnClick="OpenCreateRoomDialog" />
+            </div>
+
+            <div class="bm-search-wrap">
+                <TextField @bind-Value="_search"
+                           BindValueEvent="oninput"
+                           Placeholder="@L.T("Rooms.SearchPlaceholder")"
+                           aria-label="@L.T("Rooms.SearchPlaceholder")">
+                    <StartAddon>
+                        <Icon Value="@FluentIcons.Search" />
+                    </StartAddon>
+                </TextField>
+            </div>
+
+            <div class="bm-filter-chips">
+                <Button Text="@L.T("Rooms.Cat.All")" Appearance="@CategoryAppearance(null)" Size="ButtonSize.Small" OnClick="() => _category = null" />
+                <Button Text="@L.T("Rooms.Cat.PersianCafe")" Appearance="@CategoryAppearance(RoomCategory.PersianCafe)" Size="ButtonSize.Small" OnClick="() => _category = RoomCategory.PersianCafe" />
+                <Button Text="@L.T("Rooms.Cat.Technology")" Appearance="@CategoryAppearance(RoomCategory.Technology)" Size="ButtonSize.Small" OnClick="() => _category = RoomCategory.Technology" />
+                <Button Text="@L.T("Rooms.Cat.Design")" Appearance="@CategoryAppearance(RoomCategory.Design)" Size="ButtonSize.Small" OnClick="() => _category = RoomCategory.Design" />
+                <Button Text="@L.T("Rooms.Cat.Lounge")" Appearance="@CategoryAppearance(RoomCategory.Lounge)" Size="ButtonSize.Small" OnClick="() => _category = RoomCategory.Lounge" />
+                <Button Text="@L.T("Rooms.Cat.Gaming")" Appearance="@CategoryAppearance(RoomCategory.Gaming)" Size="ButtonSize.Small" OnClick="() => _category = RoomCategory.Gaming" />
+            </div>
+        </header>
+
+        <div class="bm-conv-scroll">
+            @{
+                var filtered = GetFilteredRooms();
+                var joined = filtered.Where(r => r.IsJoined).ToList();
+                var publicRooms = filtered.Where(r => !r.IsJoined).ToList();
+            }
+
+            @if (filtered.Count == 0)
+            {
+                <div class="bm-empty-state">
+                    <Icon Value="@FluentIcons.PeopleCommunity" Class="bm-empty-icon" />
+                    <div class="bm-muted">@L.T("Rooms.NoMatches")</div>
+                    <Button Text="@L.T("Empty.ResetFilter")" Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="ResetFilter" />
+                </div>
+            }
+            else
+            {
+                @if (joined.Count > 0)
+                {
+                    <div class="bm-list-section-label">@L.T("Rooms.Joined")</div>
+                    @foreach (var joinedRoom in joined)
+                    {
+                        @RenderRoomItem(joinedRoom)
+                    }
+                }
+
+                @if (publicRooms.Count > 0)
+                {
+                    <div class="bm-list-section-label">@L.T("Rooms.Directory")</div>
+                    @foreach (var publicRoom in publicRooms)
+                    {
+                        @RenderRoomItem(publicRoom)
+                    }
+                }
+            }
+        </div>
+    </section>
+
+    <!-- Active Chat Room -->
+    <section class="bm-thread-pane @(_mobileShowRoom ? "mobile-visible" : "")" aria-label="Active chat room">
+        @if (Store.SelectedRoom is { } room)
+        {
+            <header class="bm-thread-header">
+                <div class="bm-thread-head-start">
+                    <Button Icon="@(L.IsPersian ? FluentIcons.ArrowRight : FluentIcons.ArrowLeft)"
+                            Appearance="ButtonAppearance.Subtle"
+                            Class="bm-mobile-only"
+                            aria-label="Back to rooms"
+                            OnClick="() => _mobileShowRoom = false" />
+
+                    <div class="bm-room-icon-box">#</div>
+
+                    <div class="bm-thread-meta">
+                        <div class="bm-thread-title-row">
+                            <span class="bm-thread-title">@L.Pick(room.NameEn, room.NameFa)</span>
+                            <Badge Text="@CategoryLabel(room.Category)" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" />
+                            <Badge Text="@room.LanguageBadge" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle" />
+                        </div>
+                        <span class="bm-thread-subtitle">
+                            <span class="bm-online-dot-inline"></span>
+                            @room.OnlineCount @L.T("Rooms.Online")
+                        </span>
+                    </div>
+                </div>
+
+                <div class="bm-thread-head-actions">
+                    <Button Icon="@FluentIcons.Alert"
+                            Appearance="ButtonAppearance.Subtle"
+                            aria-label="Buzz"
+                            title="Buzz!"
+                            OnClick="TriggerBuzz" />
+
+                    @if (room.IsJoined)
+                    {
+                        <Button Text="@L.T("Rooms.Leave")"
+                                Appearance="ButtonAppearance.Outline"
+                                Size="ButtonSize.Small"
+                                OnClick="() => LeaveCurrentRoom(room.Id)" />
+                    }
+                    else
+                    {
+                        <Button Text="@L.T("Rooms.Join")"
+                                Appearance="ButtonAppearance.Primary"
+                                Size="ButtonSize.Small"
+                                OnClick="() => JoinCurrentRoom(room.Id)" />
+                    }
+
+                    <Button Icon="@FluentIcons.People"
+                            Appearance="@(Store.ShowRoomParticipantsPane ? ButtonAppearance.Outline : ButtonAppearance.Subtle)"
+                            aria-label="@L.T("Rooms.Participants")"
+                            title="@L.T("Rooms.Participants")"
+                            OnClick="() => Store.ShowRoomParticipantsPane = !Store.ShowRoomParticipantsPane" />
+                </div>
+            </header>
+
+            <div class="bm-messages-scroll" id="bm-room-messages-scroll">
+                <div class="bm-demo-banner">
+                    <MessageBar Intent="MessageBarIntent.Info" Rounded>
+                        @L.Pick(room.TopicEn, room.TopicFa)
+                    </MessageBar>
+                </div>
+
+                @foreach (var msg in room.Messages)
+                {
+                    @if (msg.Kind == MessageKind.System)
+                    {
+                        <div class="bm-system-msg">@L.Pick(msg.TextEn, msg.TextFa)</div>
+                    }
+                    else
+                    {
+                        <article class="bm-msg-row @(msg.IsMine ? "mine" : "theirs")">
+                            @if (!msg.IsMine)
+                            {
+                                <Avatar Name="@L.Pick(msg.SenderNameEn, msg.SenderNameFa)" AutoColor Size="AvatarSize.Size32" />
+                            }
+
+                            <div class="bm-msg-col">
+                                @if (!msg.IsMine)
+                                {
+                                    <div class="bm-room-sender-row">
+                                        <span class="bm-msg-sender">@L.Pick(msg.SenderNameEn, msg.SenderNameFa)</span>
+                                        @if (msg.IsModerator)
+                                        {
+                                            <Badge Text="@L.T("Rooms.Mod")" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning" />
+                                        }
+                                    </div>
+                                }
+
+                                <div class="bm-bubble-wrap">
+                                    <div class="bm-bubble @(msg.IsMine ? "mine" : "theirs")">
+                                        <div class="bm-msg-text">@L.Pick(msg.TextEn, msg.TextFa)</div>
+                                        <div class="bm-msg-meta">
+                                            <span>@msg.Timestamp</span>
+                                        </div>
+                                    </div>
+
+                                    @if (room.IsJoined)
+                                    {
+                                        <div class="bm-msg-hover-actions">
+                                            <button type="button" class="bm-mini-action" title="Like" @onclick='() => Store.ToggleRoomReaction(room.Id, msg.Id, "👍")'>👍</button>
+                                            <button type="button" class="bm-mini-action" title="Heart" @onclick='() => Store.ToggleRoomReaction(room.Id, msg.Id, "❤️")'>❤️</button>
+                                            <button type="button" class="bm-mini-action" title="Laugh" @onclick='() => Store.ToggleRoomReaction(room.Id, msg.Id, "😂")'>😂</button>
+                                            <button type="button" class="bm-mini-action" title="Fire" @onclick='() => Store.ToggleRoomReaction(room.Id, msg.Id, "🔥")'>🔥</button>
+                                        </div>
+                                    }
+                                </div>
+
+                                @if (msg.Reactions.Count > 0)
+                                {
+                                    <div class="bm-reactions-row">
+                                        @foreach (var reaction in msg.Reactions)
+                                        {
+                                            <button type="button"
+                                                    class="bm-reaction-chip @(reaction.ReactedByMe ? "active" : "")"
+                                                    @onclick="() => Store.ToggleRoomReaction(room.Id, msg.Id, reaction.Emoji)">
+                                                <span>@reaction.Emoji</span>
+                                                <span>@reaction.Count</span>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </article>
+                    }
+                }
+            </div>
+
+            <footer class="bm-composer-area">
+                @if (room.IsJoined)
+                {
+                    <div class="bm-composer-box">
+                        <Popover>
+                            <Trigger>
+                                <Button Icon="@FluentIcons.Emoji"
+                                        Appearance="ButtonAppearance.Subtle"
+                                        aria-label="Emoji" />
+                            </Trigger>
+                            <Surface>
+                                <div class="bm-emoji-grid">
+                                    @foreach (var emoji in _quickEmojis)
+                                    {
+                                        <button type="button" class="bm-emoji-btn" @onclick="() => _draftText += emoji">@emoji</button>
+                                    }
+                                </div>
+                            </Surface>
+                        </Popover>
+
+                        <textarea class="bm-composer-input"
+                                  rows="1"
+                                  placeholder="@L.T("Composer.Placeholder")"
+                                  @bind="_draftText"
+                                  @bind:event="oninput"
+                                  @onkeydown="HandleComposerKeyDown"></textarea>
+
+                        <Button Icon="@FluentIcons.Send"
+                                Text="@L.T("Action.Send")"
+                                Appearance="ButtonAppearance.Primary"
+                                Disabled="@string.IsNullOrWhiteSpace(_draftText)"
+                                OnClick="SendCurrentMessage" />
+                    </div>
+                    <div class="bm-composer-hint">@L.T("Composer.Hint")</div>
+                }
+                else
+                {
+                    <div class="bm-join-bar">
+                        <span class="bm-muted" style="font-size: 13px;">@L.T("Rooms.JoinPrompt")</span>
+                        <Button Text="@L.T("Rooms.Join")"
+                                Appearance="ButtonAppearance.Primary"
+                                Size="ButtonSize.Small"
+                                OnClick="() => JoinCurrentRoom(room.Id)" />
+                    </div>
+                }
+            </footer>
+        }
+    </section>
+
+    <!-- Participants Sidebar -->
+    @if (Store.ShowRoomParticipantsPane && Store.SelectedRoom is { } activeRoom)
+    {
+        <aside class="bm-details-pane" aria-label="@L.T("Rooms.Participants")">
+            <header class="bm-details-header">
+                <div class="bm-title-group">
+                    <h2 class="bm-section-title">@L.T("Rooms.Participants")</h2>
+                    <Badge Text="@activeRoom.Participants.Count.ToString()" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle" />
+                </div>
+                <Button Icon="@FluentIcons.Dismiss"
+                        Appearance="ButtonAppearance.Subtle"
+                        Size="ButtonSize.Small"
+                        aria-label="@L.T("Action.Close")"
+                        OnClick="() => Store.ShowRoomParticipantsPane = false" />
+            </header>
+
+            <div class="bm-details-scroll">
+                <div class="bm-member-list">
+                    @foreach (var person in activeRoom.Participants)
+                    {
+                        <div class="bm-room-participant-row">
+                            <div class="bm-avatar-wrap">
+                                <Avatar Name="@L.Pick(person.NameEn, person.NameFa)" AutoColor Size="AvatarSize.Size32" />
+                                <span class="bm-presence-dot @PresenceClass(person.Status)"></span>
+                            </div>
+                            <div class="bm-member-meta" style="flex: 1;">
+                                <div class="bm-room-sender-row">
+                                    <span class="bm-item-title">@L.Pick(person.NameEn, person.NameFa)</span>
+                                    @if (person.IsModerator)
+                                    {
+                                        <Badge Text="@L.T("Rooms.Mod")" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning" />
+                                    }
+                                </div>
+                                <span class="bm-item-sub">@person.Handle</span>
+                            </div>
+                            @if (person.Id != "me")
+                            {
+                                <Button Icon="@FluentIcons.Chat"
+                                        Appearance="ButtonAppearance.Subtle"
+                                        Size="ButtonSize.Small"
+                                        aria-label="@L.T("Rooms.PrivateMessage")"
+                                        title="@L.T("Rooms.PrivateMessage")"
+                                        OnClick="() => StartPrivateMessage(person)" />
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </aside>
+    }
+</div>
+
+@code {
+    private string? _search = string.Empty;
+    private RoomCategory? _category;
+    private string _draftText = string.Empty;
+    private bool _mobileShowRoom;
+    private bool _buzzing;
+    private bool _shouldScrollBottom = true;
+
+    private readonly string[] _quickEmojis = ["👍", "❤️", "😂", "🔥", "🎉", "👏", "🚀", "✨", "😄", "🙏", "👀", "💯"];
+
+    protected override void OnInitialized()
+    {
+        L.Changed += OnStateChanged;
+        Store.Changed += OnStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_shouldScrollBottom)
+        {
+            _shouldScrollBottom = false;
+            try
+            {
+                await Js.InvokeVoidAsync("bluentMessenger.scrollToBottom", "bm-room-messages-scroll");
+            }
+            catch { }
+        }
+    }
+
+    private RenderFragment RenderRoomItem(ChatRoom room) => __builder =>
+    {
+        var isSelected = Store.SelectedRoom?.Id == room.Id;
+        <button type="button"
+                class="bm-conv-item @(isSelected ? "selected" : "")"
+                @onclick="() => OpenRoom(room.Id)">
+            <div class="bm-room-icon-box small">#</div>
+            <div class="bm-conv-meta">
+                <div class="bm-row-between">
+                    <span class="bm-item-title">@L.Pick(room.NameEn, room.NameFa)</span>
+                    <span class="bm-room-online-pill">
+                        <span class="bm-online-dot-inline"></span>@room.OnlineCount
+                    </span>
+                </div>
+                <div class="bm-row-between">
+                    <span class="bm-item-sub">@L.Pick(room.TopicEn, room.TopicFa)</span>
+                    <Badge Text="@room.LanguageBadge" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle" />
+                </div>
+            </div>
+        </button>
+    };
+
+    private List<ChatRoom> GetFilteredRooms()
+    {
+        IEnumerable<ChatRoom> query = Store.Rooms;
+        if (_category is { } cat)
+            query = query.Where(r => r.Category == cat);
+
+        if (!string.IsNullOrWhiteSpace(_search))
+        {
+            var term = _search.Trim();
+            query = query.Where(r =>
+                r.NameEn.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.NameFa.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.TopicEn.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.TopicFa.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return query.ToList();
+    }
+
+    private ButtonAppearance CategoryAppearance(RoomCategory? cat) =>
+        _category == cat ? ButtonAppearance.Primary : ButtonAppearance.Subtle;
+
+    private string CategoryLabel(RoomCategory cat) => cat switch
+    {
+        RoomCategory.Technology => L.T("Rooms.Cat.Technology"),
+        RoomCategory.Design => L.T("Rooms.Cat.Design"),
+        RoomCategory.PersianCafe => L.T("Rooms.Cat.PersianCafe"),
+        RoomCategory.Lounge => L.T("Rooms.Cat.Lounge"),
+        RoomCategory.Gaming => L.T("Rooms.Cat.Gaming"),
+        _ => cat.ToString()
+    };
+
+    private void ResetFilter() { _category = null; _search = string.Empty; }
+
+    private void OpenRoom(string roomId)
+    {
+        Store.SelectRoom(roomId);
+        _mobileShowRoom = true;
+        _shouldScrollBottom = true;
+    }
+
+    private void JoinCurrentRoom(string roomId)
+    {
+        Store.JoinRoom(roomId);
+        _shouldScrollBottom = true;
+        _ = ToastService.ShowAsync(L.T("Rooms.JoinedToast"), c => c.SetIntend(ToastIntend.Success));
+    }
+
+    private void LeaveCurrentRoom(string roomId)
+    {
+        Store.LeaveRoom(roomId);
+        _ = ToastService.ShowAsync(L.T("Rooms.LeftToast"), c => c.SetIntend(ToastIntend.Info));
+    }
+
+    private void SendCurrentMessage()
+    {
+        if (Store.SelectedRoom is not { } room || string.IsNullOrWhiteSpace(_draftText)) return;
+        Store.SendRoomMessage(room.Id, _draftText);
+        _draftText = string.Empty;
+        _shouldScrollBottom = true;
+    }
+
+    private void HandleComposerKeyDown(KeyboardEventArgs e)
+    {
+        if (Store.EnterToSend && e.Key == "Enter" && !e.ShiftKey)
+        {
+            SendCurrentMessage();
+        }
+    }
+
+    private async Task OpenCreateRoomDialog()
+    {
+        var result = await DialogService.ShowAsync<CreateRoomDialog>(
+            L.T("Rooms.CreateTitle"),
+            new Dictionary<string, object?>(),
+            cfg => cfg.SetSize(DialogSize.Small).SetCloseButton(true));
+
+        if (result is CreateRoomDialog.CreateRoomResult created)
+        {
+            Store.CreateRoom(created.Name, created.Category, created.Topic, created.LanguageBadge);
+            _mobileShowRoom = true;
+            _shouldScrollBottom = true;
+            _ = ToastService.ShowAsync(L.T("Rooms.CreatedToast"), c => c.SetIntend(ToastIntend.Success));
+        }
+    }
+
+    private void StartPrivateMessage(ChatRoomParticipant person)
+    {
+        Store.StartDirectChatFromParticipant(person);
+        Navigation.NavigateTo("./");
+    }
+
+    private async Task TriggerBuzz()
+    {
+        _buzzing = true;
+        StateHasChanged();
+        _ = ToastService.ShowAsync(L.T("Toast.Buzz"), c => c.SetIntend(ToastIntend.Warning));
+        await Task.Delay(450);
+        _buzzing = false;
+        StateHasChanged();
+    }
+
+    private string PresenceClass(PresenceStatus status) => status switch
+    {
+        PresenceStatus.Available => "available",
+        PresenceStatus.Busy => "busy",
+        PresenceStatus.Away => "away",
+        _ => "offline"
+    };
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        L.Changed -= OnStateChanged;
+        Store.Changed -= OnStateChanged;
+    }
+}

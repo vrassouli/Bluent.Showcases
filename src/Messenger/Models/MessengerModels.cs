@@ -22,6 +22,15 @@ public enum MessageKind
     System
 }
 
+public enum RoomCategory
+{
+    Technology,
+    Design,
+    PersianCafe,
+    Lounge,
+    Gaming
+}
+
 public sealed record ContactModel(
     string Id,
     string NameEn,
@@ -67,6 +76,7 @@ public sealed class ChatMessage
     public bool IsMine { get; set; }
     public bool IsRead { get; set; } = true;
     public bool IsPinned { get; set; }
+    public bool IsModerator { get; set; }
     public MessageKind Kind { get; set; } = MessageKind.Text;
     public ChatAttachment? Attachment { get; set; }
     public List<MessageReaction> Reactions { get; set; } = [];
@@ -99,4 +109,30 @@ public sealed class ChatConversation
     public List<string> MemberIds { get; set; } = [];
     public List<ChatMessage> Messages { get; set; } = [];
     public List<SharedMediaItem> SharedFiles { get; set; } = [];
+}
+
+public sealed class ChatRoomParticipant
+{
+    public string Id { get; set; } = string.Empty;
+    public string NameEn { get; set; } = string.Empty;
+    public string NameFa { get; set; } = string.Empty;
+    public string Handle { get; set; } = string.Empty;
+    public PresenceStatus Status { get; set; } = PresenceStatus.Available;
+    public bool IsModerator { get; set; }
+    public string? ContactId { get; set; }
+}
+
+public sealed class ChatRoom
+{
+    public string Id { get; set; } = string.Empty;
+    public string NameEn { get; set; } = string.Empty;
+    public string NameFa { get; set; } = string.Empty;
+    public RoomCategory Category { get; set; }
+    public string TopicEn { get; set; } = string.Empty;
+    public string TopicFa { get; set; } = string.Empty;
+    public string LanguageBadge { get; set; } = "EN";
+    public int OnlineCount { get; set; }
+    public bool IsJoined { get; set; }
+    public List<ChatRoomParticipant> Participants { get; set; } = [];
+    public List<ChatMessage> Messages { get; set; } = [];
 }

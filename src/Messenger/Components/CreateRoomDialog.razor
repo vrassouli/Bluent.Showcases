@@ -1,0 +1,59 @@
+@inject LocalizationService L
+
+<div class="bm-dialog-body" style="display: flex; flex-direction: column; gap: 12px;">
+    <div class="bm-form-field">
+        <Label Text="@L.T("Rooms.NameLabel")" />
+        <TextField @bind-Value="_name" BindValueEvent="oninput" Placeholder="e.g. Blazor Coffee Break" />
+    </div>
+
+    <div class="bm-form-field">
+        <Label Text="@L.T("Rooms.CategoryLabel")" />
+        <SelectField @bind-Value="_category">
+            <option value="@RoomCategory.Technology">@L.T("Rooms.Cat.Technology")</option>
+            <option value="@RoomCategory.Design">@L.T("Rooms.Cat.Design")</option>
+            <option value="@RoomCategory.PersianCafe">@L.T("Rooms.Cat.PersianCafe")</option>
+            <option value="@RoomCategory.Lounge">@L.T("Rooms.Cat.Lounge")</option>
+            <option value="@RoomCategory.Gaming">@L.T("Rooms.Cat.Gaming")</option>
+        </SelectField>
+    </div>
+
+    <div class="bm-form-field">
+        <Label Text="@L.T("Rooms.TopicLabel")" />
+        <TextField @bind-Value="_topic" BindValueEvent="oninput" Placeholder="What is this room about?" />
+    </div>
+
+    <div class="bm-form-field">
+        <Label Text="@L.T("Rooms.LanguageLabel")" />
+        <SelectField @bind-Value="_langBadge">
+            <option value="EN">EN</option>
+            <option value="FA">FA</option>
+            <option value="EN/FA">EN/FA</option>
+        </SelectField>
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
+        <Button Text="@L.T("Action.Cancel")" Appearance="ButtonAppearance.Subtle" OnClick="Cancel" />
+        <Button Text="@L.T("Rooms.Create")" Appearance="ButtonAppearance.Primary" Disabled="@string.IsNullOrWhiteSpace(_name)" OnClick="Submit" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    public Dialog? Dialog { get; set; }
+
+    private string? _name = string.Empty;
+    private RoomCategory _category = RoomCategory.Lounge;
+    private string? _topic = string.Empty;
+    private string _langBadge = "EN/FA";
+
+    public sealed record CreateRoomResult(string Name, RoomCategory Category, string Topic, string LanguageBadge);
+
+    private void Submit()
+    {
+        if (string.IsNullOrWhiteSpace(_name)) return;
+        var topic = string.IsNullOrWhiteSpace(_topic) ? "Open community discussion" : _topic.Trim();
+        Dialog?.Close(new CreateRoomResult(_name.Trim(), _category, topic, _langBadge));
+    }
+
+    private void Cancel() => Dialog?.Close(null);
+}

@@ -347,7 +347,7 @@
                     <div class="bm-details-card">
                         <div class="bm-row-between">
                             <span class="bm-detail-label">@L.T("Details.Notifications")</span>
-                            <Switch Value="@(!details.IsMuted)" ValueChanged="(bool v) => { details.IsMuted = !v; Store.NotifyChanged(); }" />
+                            <Switch aria-label="@L.T("Details.Notifications")" Value="@(!details.IsMuted)" ValueChanged="(bool v) => { details.IsMuted = !v; Store.NotifyChanged(); }" />
                         </div>
                     </div>
 

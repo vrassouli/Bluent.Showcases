@@ -8,7 +8,10 @@ public class MessengerStore
 
     public List<ContactModel> Contacts { get; private set; } = [];
     public List<ChatConversation> Conversations { get; private set; } = [];
+    public List<ChatRoom> Rooms { get; private set; } = [];
+
     public string SelectedConversationId { get; private set; } = "team-design";
+    public string SelectedRoomId { get; private set; } = "room-persian-cafe";
 
     // My local profile preferences (dummy state)
     public string MyNameEn { get; set; } = "Vahid Rassouli";
@@ -22,6 +25,7 @@ public class MessengerStore
     public bool EnterToSend { get; set; } = true;
     public bool CompactChatList { get; set; }
     public bool ShowDetailsPane { get; set; } = true;
+    public bool ShowRoomParticipantsPane { get; set; } = true;
 
     public MessengerStore()
     {
@@ -30,6 +34,9 @@ public class MessengerStore
 
     public ChatConversation? SelectedConversation =>
         Conversations.FirstOrDefault(c => c.Id == SelectedConversationId) ?? Conversations.FirstOrDefault();
+
+    public ChatRoom? SelectedRoom =>
+        Rooms.FirstOrDefault(r => r.Id == SelectedRoomId) ?? Rooms.FirstOrDefault();
 
     public int TotalUnreadCount => Conversations.Sum(c => c.UnreadCount);
 
@@ -43,6 +50,167 @@ public class MessengerStore
         SelectedConversationId = id;
         conv.UnreadCount = 0;
         Changed?.Invoke();
+    }
+
+    public void SelectRoom(string roomId)
+    {
+        if (Rooms.All(r => r.Id != roomId)) return;
+        SelectedRoomId = roomId;
+        Changed?.Invoke();
+    }
+
+    public void JoinRoom(string roomId)
+    {
+        var room = Rooms.FirstOrDefault(r => r.Id == roomId);
+        if (room is null) return;
+
+        SelectedRoomId = roomId;
+        if (!room.IsJoined)
+        {
+            room.IsJoined = true;
+            room.OnlineCount++;
+            if (room.Participants.All(p => p.Id != "me"))
+            {
+                room.Participants.Insert(0, new ChatRoomParticipant
+                {
+                    Id = "me",
+                    NameEn = MyNameEn,
+                    NameFa = MyNameFa,
+                    Handle = MyHandle,
+                    Status = MyStatus
+                });
+            }
+            room.Messages.Add(new ChatMessage
+            {
+                Kind = MessageKind.System,
+                TextEn = $"{MyNameEn} joined the room.",
+                TextFa = $"{MyNameFa} وارد اتاق شد.",
+                Timestamp = DateTime.Now.ToString("HH:mm")
+            });
+        }
+        Changed?.Invoke();
+    }
+
+    public void LeaveRoom(string roomId)
+    {
+        var room = Rooms.FirstOrDefault(r => r.Id == roomId);
+        if (room is null || !room.IsJoined) return;
+
+        room.IsJoined = false;
+        room.OnlineCount = Math.Max(1, room.OnlineCount - 1);
+        room.Participants.RemoveAll(p => p.Id == "me");
+        room.Messages.Add(new ChatMessage
+        {
+            Kind = MessageKind.System,
+            TextEn = $"{MyNameEn} left the room.",
+            TextFa = $"{MyNameFa} از اتاق خارج شد.",
+            Timestamp = DateTime.Now.ToString("HH:mm")
+        });
+        Changed?.Invoke();
+    }
+
+    public void SendRoomMessage(string roomId, string text)
+    {
+        var room = Rooms.FirstOrDefault(r => r.Id == roomId);
+        if (room is null || string.IsNullOrWhiteSpace(text)) return;
+        if (!room.IsJoined) JoinRoom(roomId);
+
+        var trimmed = text.Trim();
+        room.Messages.Add(new ChatMessage
+        {
+            SenderId = "me",
+            SenderNameEn = MyNameEn,
+            SenderNameFa = MyNameFa,
+            TextEn = trimmed,
+            TextFa = trimmed,
+            Timestamp = DateTime.Now.ToString("HH:mm"),
+            IsMine = true,
+            IsRead = true
+        });
+        Changed?.Invoke();
+    }
+
+    public void ToggleRoomReaction(string roomId, string messageId, string emoji)
+    {
+        var msg = Rooms.FirstOrDefault(r => r.Id == roomId)?.Messages.FirstOrDefault(m => m.Id == messageId);
+        if (msg is null) return;
+        ToggleReactionCore(msg, emoji);
+        Changed?.Invoke();
+    }
+
+    public ChatRoom CreateRoom(string name, RoomCategory category, string topic, string languageBadge)
+    {
+        var room = new ChatRoom
+        {
+            Id = $"room-{Guid.NewGuid():N}"[..12],
+            NameEn = name,
+            NameFa = name,
+            Category = category,
+            TopicEn = topic,
+            TopicFa = topic,
+            LanguageBadge = languageBadge,
+            OnlineCount = 1,
+            IsJoined = true,
+            Participants =
+            [
+                new ChatRoomParticipant
+                {
+                    Id = "me",
+                    NameEn = MyNameEn,
+                    NameFa = MyNameFa,
+                    Handle = MyHandle,
+                    Status = MyStatus,
+                    IsModerator = true
+                }
+            ],
+            Messages =
+            [
+                new ChatMessage
+                {
+                    Kind = MessageKind.System,
+                    TextEn = $"Room \"{name}\" created by {MyNameEn}.",
+                    TextFa = $"اتاق «{name}» توسط {MyNameFa} ساخته شد.",
+                    Timestamp = DateTime.Now.ToString("HH:mm")
+                }
+            ]
+        };
+
+        Rooms.Insert(0, room);
+        SelectedRoomId = room.Id;
+        Changed?.Invoke();
+        return room;
+    }
+
+    public void StartDirectChatFromParticipant(ChatRoomParticipant participant)
+    {
+        if (participant.Id == "me") return;
+        if (!string.IsNullOrEmpty(participant.ContactId))
+        {
+            StartOrOpenDirectChat(participant.ContactId);
+            return;
+        }
+
+        var existingContact = Contacts.FirstOrDefault(c => c.Id == participant.Id);
+        if (existingContact is null)
+        {
+            Contacts.Add(new ContactModel(
+                participant.Id,
+                participant.NameEn,
+                participant.NameFa,
+                participant.Handle,
+                "Community Member",
+                "عضو چت‌روم",
+                "Public Rooms",
+                "چت‌روم‌های عمومی",
+                "Online",
+                "آنلاین",
+                $"{participant.Handle.TrimStart('@')}@bluent.dev",
+                participant.Status,
+                "Met in a Bluent chat room",
+                "آشنایی در چت‌روم بلونت"));
+        }
+
+        StartOrOpenDirectChat(participant.Id);
     }
 
     public void NotifyChanged() => Changed?.Invoke();
@@ -75,7 +243,12 @@ public class MessengerStore
     {
         var msg = Conversations.FirstOrDefault(c => c.Id == conversationId)?.Messages.FirstOrDefault(m => m.Id == messageId);
         if (msg is null) return;
+        ToggleReactionCore(msg, emoji);
+        Changed?.Invoke();
+    }
 
+    private static void ToggleReactionCore(ChatMessage msg, string emoji)
+    {
         var existing = msg.Reactions.FirstOrDefault(r => r.Emoji == emoji);
         if (existing is null)
         {
@@ -92,8 +265,6 @@ public class MessengerStore
             existing.ReactedByMe = true;
             existing.Count++;
         }
-
-        Changed?.Invoke();
     }
 
     public void SendMessage(string conversationId, string text, bool isPersian, ChatAttachment? attachment = null)
@@ -197,6 +368,7 @@ public class MessengerStore
     {
         SeedDummyData();
         SelectedConversationId = "team-design";
+        SelectedRoomId = "room-persian-cafe";
         Changed?.Invoke();
     }
 
@@ -468,6 +640,233 @@ public class MessengerStore
                         Timestamp = "Mon",
                         DateGroupEn = "Earlier",
                         DateGroupFa = "پیش‌تر"
+                    }
+                ]
+            }
+        ];
+
+        Rooms =
+        [
+            new ChatRoom
+            {
+                Id = "room-persian-cafe",
+                NameEn = "Tehran Cafe · Room 1",
+                NameFa = "کافه تهران · اتاق ۱",
+                Category = RoomCategory.PersianCafe,
+                TopicEn = "Classic Yahoo Messenger chatroom nostalgia, tea, code, and friendly evening banter.",
+                TopicFa = "یاد قدیم‌های اتاق‌های ایران ۱ و ۲ یاهو مسنجر — چای، کد، موسیقی و گپ‌وگفت دوستانه!",
+                LanguageBadge = "FA",
+                OnlineCount = 94,
+                IsJoined = true,
+                Participants =
+                [
+                    new() { Id = "me", NameEn = MyNameEn, NameFa = MyNameFa, Handle = MyHandle, Status = PresenceStatus.Available },
+                    new() { Id = "sara", NameEn = "Sara Mohammadi", NameFa = "سارا محمدی", Handle = "@sara.design", Status = PresenceStatus.Available, IsModerator = true, ContactId = "sara" },
+                    new() { Id = "parsa", NameEn = "Parsa Rahimi", NameFa = "پارسا رحیمی", Handle = "@parsa.ops", Status = PresenceStatus.Available, ContactId = "parsa" },
+                    new() { Id = "kian", NameEn = "Kian Azizi", NameFa = "کیان عزیزی", Handle = "@kian98", Status = PresenceStatus.Available },
+                    new() { Id = "tara", NameEn = "Tara Nouri", NameFa = "تارا نوری", Handle = "@tara.music", Status = PresenceStatus.Away }
+                ],
+                Messages =
+                [
+                    new ChatMessage
+                    {
+                        Kind = MessageKind.System,
+                        TextEn = "Welcome to Tehran Cafe · Room 1. Be kind and keep the classic chatroom spirit alive!",
+                        TextFa = "به کافه تهران · اتاق ۱ خوش آمدید! حال‌وهوای خوب چت‌روم‌های قدیمی را زنده نگه دارید.",
+                        Timestamp = "17:10"
+                    },
+                    new ChatMessage
+                    {
+                        SenderId = "kian",
+                        SenderNameEn = "Kian Azizi",
+                        SenderNameFa = "کیان عزیزی",
+                        TextEn = "Anyone else remember dialing up at 2 AM just to see who's still awake in Iran:1? 😄",
+                        TextFa = "کی یادشه ساعت ۲ شب با دایل‌آپ وصل می‌شدیم ببینیم کی توی اتاق Iran:1 بیداره؟ 😄",
+                        Timestamp = "17:22",
+                        Reactions = [new() { Emoji = "😂", Count = 6, ReactedByMe = true }, new() { Emoji = "❤️", Count = 4 }]
+                    },
+                    new ChatMessage
+                    {
+                        SenderId = "sara",
+                        SenderNameEn = "Sara Mohammadi",
+                        SenderNameFa = "سارا محمدی",
+                        TextEn = "Haha yes! And hitting Buzz the second someone took more than 10 seconds to reply.",
+                        TextFa = "دقیقاً! و تا طرف ۱۰ ثانیه دیر جواب می‌داد سریع دکمه‌ی Buzz رو می‌زدیم!",
+                        Timestamp = "17:25",
+                        IsModerator = true,
+                        Reactions = [new() { Emoji = "🔥", Count = 3 }]
+                    },
+                    new ChatMessage
+                    {
+                        SenderId = "tara",
+                        SenderNameEn = "Tara Nouri",
+                        SenderNameFa = "تارا نوری",
+                        TextEn = "This Fluent 2 version feels so much calmer and cleaner though — especially in Dark mode.",
+                        TextFa = "ولی این نسخه‌ی Fluent 2 خیلی آروم‌تر و تمیزتره — مخصوصاً توی حالت تیره.",
+                        Timestamp = "17:29"
+                    }
+                ]
+            },
+            new ChatRoom
+            {
+                Id = "room-bluent-blazor",
+                NameEn = "Bluent & Blazor Lounge",
+                NameFa = "لانج Bluent و Blazor",
+                Category = RoomCategory.Technology,
+                TopicEn = "Blazor WebAssembly, .NET 10, Fluent 2 tokens, and component ergonomics.",
+                TopicFa = "گفتگو درباره Blazor WebAssembly، دات‌نت ۱۰، توکن‌های Fluent 2 و طراحی کامپوننت‌ها.",
+                LanguageBadge = "EN/FA",
+                OnlineCount = 48,
+                IsJoined = true,
+                Participants =
+                [
+                    new() { Id = "me", NameEn = MyNameEn, NameFa = MyNameFa, Handle = MyHandle, Status = PresenceStatus.Available },
+                    new() { Id = "amir", NameEn = "Amir Karimi", NameFa = "امیر کریمی", Handle = "@amir.dev", Status = PresenceStatus.Available, IsModerator = true, ContactId = "amir" },
+                    new() { Id = "niloufar", NameEn = "Niloufar Ahmadi", NameFa = "نیلوفر احمدی", Handle = "@nilou.qa", Status = PresenceStatus.Busy, ContactId = "niloufar" },
+                    new() { Id = "elena", NameEn = "Elena Rossi", NameFa = "النا روسی", Handle = "@erossi.net", Status = PresenceStatus.Available }
+                ],
+                Messages =
+                [
+                    new ChatMessage
+                    {
+                        SenderId = "amir",
+                        SenderNameEn = "Amir Karimi",
+                        SenderNameFa = "امیر کریمی",
+                        TextEn = "Welcome everyone! Drop your favorite Bluent v3 component or ask anything about 3.0.0-beta.2.",
+                        TextFa = "خوش آمدید! کامپوننت محبوب‌تون توی Bluent v3 چیه؟ هر سوالی درباره 3.0.0-beta.2 دارید بپرسید.",
+                        Timestamp = "16:40",
+                        IsModerator = true
+                    },
+                    new ChatMessage
+                    {
+                        SenderId = "elena",
+                        SenderNameEn = "Elena Rossi",
+                        SenderNameFa = "النا روسی",
+                        TextEn = "Love that Switch enforces accessible labels at runtime — caught a missing aria-label on our first test!",
+                        TextFa = "خیلی خوبه که Switch در زمان اجرا وجود aria-label رو چک می‌کنه — همون تست اول مشکل دسترس‌پذیری رو پیدا کرد!",
+                        Timestamp = "16:45",
+                        Reactions = [new() { Emoji = "👍", Count = 5, ReactedByMe = true }]
+                    }
+                ]
+            },
+            new ChatRoom
+            {
+                Id = "room-design-critique",
+                NameEn = "Fluent 2 Design Critique",
+                NameFa = "نقد طراحی Fluent 2",
+                Category = RoomCategory.Design,
+                TopicEn = "Share layouts, micro-interactions, RTL typography, and surface contrast feedback.",
+                TopicFa = "بررسی چیدمان‌ها، تایپوگرافی RTL و کنتراست سطوح در طراحی رابط کاربری.",
+                LanguageBadge = "EN",
+                OnlineCount = 31,
+                IsJoined = true,
+                Participants =
+                [
+                    new() { Id = "me", NameEn = MyNameEn, NameFa = MyNameFa, Handle = MyHandle, Status = PresenceStatus.Available },
+                    new() { Id = "sara", NameEn = "Sara Mohammadi", NameFa = "سارا محمدی", Handle = "@sara.design", Status = PresenceStatus.Available, IsModerator = true, ContactId = "sara" },
+                    new() { Id = "lucas", NameEn = "Lucas Meyer", NameFa = "لوکاس مایر", Handle = "@lmeyer.ui", Status = PresenceStatus.Away }
+                ],
+                Messages =
+                [
+                    new ChatMessage
+                    {
+                        SenderId = "sara",
+                        SenderNameEn = "Sara Mohammadi",
+                        SenderNameFa = "سارا محمدی",
+                        TextEn = "Tip of the day: use `border-inline-end` instead of `border-right` everywhere so RTL flips cleanly with zero overrides.",
+                        TextFa = "نکته امروز: همه‌جا به‌جای `border-right` از `border-inline-end` استفاده کنید تا RTL بدون دردسر برعکس بشه.",
+                        Timestamp = "15:12",
+                        IsModerator = true,
+                        Reactions = [new() { Emoji = "✨", Count = 4 }]
+                    }
+                ]
+            },
+            new ChatRoom
+            {
+                Id = "room-music-lounge",
+                NameEn = "Late Night Music & Chill",
+                NameFa = "موسیقی شبانه و آرامش",
+                Category = RoomCategory.Lounge,
+                TopicEn = "Lo-fi beats, acoustic sessions, and coding playlists.",
+                TopicFa = "پلی‌لیست‌های کدنویسی، موسیقی بی‌کلام و گپ شبانه.",
+                LanguageBadge = "EN",
+                OnlineCount = 62,
+                IsJoined = false,
+                Participants =
+                [
+                    new() { Id = "daniel", NameEn = "Daniel Brooks", NameFa = "دنیل بروکس", Handle = "@dbrooks", Status = PresenceStatus.Away, IsModerator = true, ContactId = "daniel" },
+                    new() { Id = "tara", NameEn = "Tara Nouri", NameFa = "تارا نوری", Handle = "@tara.music", Status = PresenceStatus.Available }
+                ],
+                Messages =
+                [
+                    new ChatMessage
+                    {
+                        SenderId = "daniel",
+                        SenderNameEn = "Daniel Brooks",
+                        SenderNameFa = "دنیل بروکس",
+                        TextEn = "Now spinning: ambient synthwave for Friday afternoon bug hunting 🎧",
+                        TextFa = "در حال پخش: سینث‌ویو آرام برای دیباگ کردن عصر جمعه 🎧",
+                        Timestamp = "16:58",
+                        IsModerator = true
+                    }
+                ]
+            },
+            new ChatRoom
+            {
+                Id = "room-local-ai",
+                NameEn = "Local AI & LLMs",
+                NameFa = "هوش مصنوعی محلی و LLM",
+                Category = RoomCategory.Technology,
+                TopicEn = "Running GGUF models, Apple Silicon MLX, RAG pipelines, and MCP workflows.",
+                TopicFa = "اجرای مدل‌های محلی GGUF، پیاده‌سازی RAG و ابزارهای MCP.",
+                LanguageBadge = "EN/FA",
+                OnlineCount = 37,
+                IsJoined = false,
+                Participants =
+                [
+                    new() { Id = "parsa", NameEn = "Parsa Rahimi", NameFa = "پارسا رحیمی", Handle = "@parsa.ops", Status = PresenceStatus.Available, IsModerator = true, ContactId = "parsa" },
+                    new() { Id = "nima", NameEn = "Nima Sadeghi", NameFa = "نیما صادقی", Handle = "@nima.ml", Status = PresenceStatus.Available }
+                ],
+                Messages =
+                [
+                    new ChatMessage
+                    {
+                        SenderId = "nima",
+                        SenderNameEn = "Nima Sadeghi",
+                        SenderNameFa = "نیما صادقی",
+                        TextEn = "Has anyone benchmarked Q4_K_M vs Q8_0 throughput on 48GB unified memory yet?",
+                        TextFa = "کسی سرعت Q4_K_M رو با Q8_0 روی رم یکپارچه ۴۸ گیگ بنچمارک گرفته؟",
+                        Timestamp = "16:20"
+                    }
+                ]
+            },
+            new ChatRoom
+            {
+                Id = "room-retro-gaming",
+                NameEn = "Retro Gaming Arena",
+                NameFa = "آرنا گیمینگ نوستالژیک",
+                Category = RoomCategory.Gaming,
+                TopicEn = "Classic RTS, LAN party memories, and weekend co-op lobbies.",
+                TopicFa = "خاطرات گیم‌نت، بازی‌های استراتژیک کلاسیک و دورهمی آخر هفته.",
+                LanguageBadge = "EN",
+                OnlineCount = 53,
+                IsJoined = false,
+                Participants =
+                [
+                    new() { Id = "kian", NameEn = "Kian Azizi", NameFa = "کیان عزیزی", Handle = "@kian98", Status = PresenceStatus.Available, IsModerator = true },
+                    new() { Id = "maya", NameEn = "Maya Chen", NameFa = "مایا چن", Handle = "@maya.pm", Status = PresenceStatus.Offline, ContactId = "maya" }
+                ],
+                Messages =
+                [
+                    new ChatMessage
+                    {
+                        SenderId = "kian",
+                        SenderNameEn = "Kian Azizi",
+                        SenderNameFa = "کیان عزیزی",
+                        TextEn = "Friday night lobby opens at 21:00! Drop your handle if you're in.",
+                        TextFa = "لابی جمعه شب ساعت ۲۱ باز می‌شه! هرکی هست هندلش رو بذاره.",
+                        Timestamp = "15:50",
+                        IsModerator = true
                     }
                 ]
             }

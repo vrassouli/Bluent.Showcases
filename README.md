@@ -18,8 +18,9 @@ A local-first financial & liquidity command center following **Microsoft Fluent 
 A modern, minimal messenger look-and-feel showcase powered purely by dummy in-memory data — designed to highlight **Bluent v3** surfaces, typography, presence, reactions, themes, and RTL ergonomics without backend complexity.
 
 **Highlights:**
-- Slim Fluent navigation rail (**Chats**, **Contacts**, **Settings**) with live unread badge
+- Slim Fluent navigation rail (**Chats**, **Chat Rooms**, **Contacts**, **Settings**) with live unread badge
 - Conversation list with instant search, filter chips (`All`, `Unread`, `Groups`, `Pinned`), compact density toggle, and typing/presence indicators
+- Classic Yahoo-inspired **Chat Rooms** directory with category filters (`All`, `Lounge`, `Tech & Dev`, `Design`, `Music`, `Gaming`), join/leave flow, Create Room dialog, room topic banner, and live participant list with one-click private messaging
 - Message thread with date dividers, bubbles, attachments, hover reactions, message pinning, emoji picker popover, sample file attach, and a classic **Buzz** shake button
 - Toggleable Details pane (overview/mute/pin/pinned messages, shared files, members)
 - Contacts directory & Appearance/Preferences page with instant **Light / Dark / Brand** themes and **English LTR ↔ Persian RTL**

@@ -26,6 +26,13 @@
                 }
             </a>
 
+            <a class="bm-rail-btn @(IsRouteActive("rooms") ? "active" : "")"
+               href="rooms"
+               title="@L.T("Nav.Rooms")"
+               aria-label="@L.T("Nav.Rooms")">
+                <Icon Value="@FluentIcons.PeopleCommunity" />
+            </a>
+
             <a class="bm-rail-btn @(IsRouteActive("contacts") ? "active" : "")"
                href="contacts"
                title="@L.T("Nav.Contacts")"
