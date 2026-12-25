@@ -1,0 +1,41 @@
+@inject StudioStateService StudioState
+
+<div style="display: flex; flex-direction: column; gap: 14px; min-width: 380px;">
+    <div>
+        <Label Text="Asset Name" />
+        <TextField @bind-Value="_name" Placeholder="e.g. VendorOnboarding" />
+    </div>
+
+    <div>
+        <Label Text="Asset Type" />
+        <SelectField @bind-Value="_kind">
+            <option value="@AssetKind.Bpmn">BPMN Flow (.bpmn)</option>
+            <option value="@AssetKind.Uin">User Interface (.uin — Phase 1 XML)</option>
+            <option value="@AssetKind.Dcn">Data Connector (.dcn)</option>
+        </SelectField>
+    </div>
+
+    <div>
+        <Label Text="Description" />
+        <TextField @bind-Value="_summary" Rows="2" Placeholder="Short purpose of this asset..." />
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
+        <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
+        <Button Text="Create Asset" Appearance="ButtonAppearance.Primary" OnClick="Create" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+
+    private string _name = "VendorOnboarding";
+    private AssetKind _kind = AssetKind.Bpmn;
+    private string _summary = "Draft workflow asset created in PuyaStudio.";
+
+    private void Create()
+    {
+        var asset = StudioState.CreateAsset(_name, _kind, _summary);
+        Dialog?.Close(asset);
+    }
+}

@@ -1,0 +1,96 @@
+@implements IDisposable
+@inject StudioStateService StudioState
+
+<div class="ps-workbench">
+    <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 10px; border-bottom: 1px solid var(--ps-border-subtle);">
+        <TabList SelectedValue="@_activeTab" SelectedValueChanged="OnTabChanged">
+            <Tab Value="problems" Text="@($"Problems ({StudioState.Problems.Count})")" />
+            <Tab Value="console" Text="@($"Console ({StudioState.ConsoleLogs.Count})")" />
+            <Tab Value="output" Text="Output" />
+        </TabList>
+
+        <Button Size="ButtonSize.Small"
+                Appearance="ButtonAppearance.Subtle"
+                Text="Clear Console"
+                OnClick="ClearConsole" />
+    </div>
+
+    <div class="ps-workbench-body">
+        @if (_activeTab == "problems")
+        {
+            @if (StudioState.Problems.Count == 0)
+            {
+                <div class="ps-muted" style="padding: 8px 0;">No validation issues detected in Procurement Portal.</div>
+            }
+            else
+            {
+                @foreach (var problem in StudioState.Problems)
+                {
+                    <div class="ps-log-line">
+                        <Badge Text="@problem.Severity"
+                               Color="@(problem.Severity == "Warning" ? BadgeColor.Warning : BadgeColor.Informative)"
+                               Appearance="BadgeAppearance.Tint"
+                               Size="BadgeSize.ExtraSmall" />
+                        <span class="ps-mono" style="font-weight: 600;">@problem.Code</span>
+                        <span>@problem.Message</span>
+                        <span class="ps-muted" style="margin-left: auto;">@problem.AssetFile:@problem.Line</span>
+                    </div>
+                }
+            }
+        }
+        else if (_activeTab == "console")
+        {
+            @foreach (var log in StudioState.ConsoleLogs)
+            {
+                <div class="ps-log-line">
+                    <span class="ps-log-time">[@log.Timestamp]</span>
+                    <Badge Text="@log.Source" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                    <span>@log.Message</span>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="ps-log-line">
+                <span class="ps-log-time">[Build]</span>
+                <span>Schema validation target: <span class="ps-mono">http://schemas.puya.studio/ui/2025/04</span> — OK</span>
+            </div>
+            <div class="ps-log-line">
+                <span class="ps-log-time">[Build]</span>
+                <span>BPMN 2.0 executable check: 2 flows compiled (OrderFulfillment.bpmn, InvoiceApproval.bpmn).</span>
+            </div>
+            <div class="ps-log-line">
+                <span class="ps-log-time">[Build]</span>
+                <span>Data Connectors ready: SupplierApi.dcn (REST), ErpInventoryDb.dcn (SQL).</span>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private string _activeTab = "problems";
+
+    protected override void OnInitialized()
+    {
+        StudioState.StateChanged += HandleStateChanged;
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnTabChanged(string? tab)
+    {
+        if (!string.IsNullOrWhiteSpace(tab))
+            _activeTab = tab;
+    }
+
+    private void ClearConsole()
+    {
+        StudioState.ConsoleLogs.Clear();
+        StudioState.NotifyChanged();
+    }
+
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+    }
+}

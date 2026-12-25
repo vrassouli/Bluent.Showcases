@@ -1,0 +1,135 @@
+@implements IMdiDocument
+@implements IDisposable
+@inject StudioStateService StudioState
+@inject IToastService ToastService
+
+<div class="ps-doc-root">
+    <div class="ps-doc-header">
+        <div class="ps-doc-header-left">
+            <Icon Value="@FluentIcons.CloudFlow" />
+            <div>
+                <h2 class="ps-doc-title">Supplier API Version Comparison</h2>
+                <div class="ps-doc-subtitle">OpenAPI 3.1 Contract Review · <span class="ps-mono">@(_api?.CurrentVersion) → @(_api?.AvailableVersion)</span></div>
+            </div>
+            @if (_api?.HasPendingUpgrade == true)
+            {
+                <Badge Text="Upgrade Available" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+            }
+            else
+            {
+                <Badge Text="Up to Date" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+            }
+        </div>
+
+        <Button Size="ButtonSize.Small"
+                Appearance="ButtonAppearance.Primary"
+                Icon="@FluentIcons.ArrowSync"
+                Text="@(_api?.HasPendingUpgrade == true ? $"Apply Upgrade to {_api.AvailableVersion}" : "Upgraded")"
+                disabled="@(_api?.HasPendingUpgrade != true)"
+                OnClick="ApplyUpgrade" />
+    </div>
+
+    <div class="ps-doc-body">
+        @if (_api is not null)
+        {
+            @if (_api.HasPendingUpgrade)
+            {
+                <div style="margin-bottom: 14px;">
+                    <MessageBar Intent="MessageBarIntent.Warning" Title="Breaking Change Detected in v2.5.0">
+                        <span class="ps-mono">DELETE /suppliers/{supplierId}/legacy-contact</span> is removed in 2.5.0. Impact scan confirms zero active references in Procurement Portal.
+                    </MessageBar>
+                </div>
+            }
+            else
+            {
+                <div style="margin-bottom: 14px;">
+                    <MessageBar Intent="MessageBarIntent.Success" Title="@($"Supplier API synced to v{_api.CurrentVersion}")">
+                        All connector schemas in <span class="ps-mono">SupplierApi.dcn</span> now target v@_api.CurrentVersion.
+                    </MessageBar>
+                </div>
+            }
+
+            <div class="ps-card">
+                <div class="ps-card-title">
+                    <span>Endpoint Diff (@_api.Diffs.Count operations)</span>
+                    <span class="ps-mono ps-muted" style="font-size: 11.5px;">@_api.BaseUrl</span>
+                </div>
+
+                @foreach (var diff in _api.Diffs)
+                {
+                    <div class="ps-diff-row">
+                        <div style="min-width: 0;">
+                            <div class="ps-row-gap">
+                                <span class="ps-method-pill @GetMethodClass(diff.Method)">@diff.Method</span>
+                                <span class="ps-mono" style="font-weight: 600; font-size: 12.5px;">@diff.Path</span>
+                                <Badge Text="@diff.ChangeType.ToString()"
+                                       Color="@GetDiffColor(diff.ChangeType)"
+                                       Appearance="BadgeAppearance.Tint"
+                                       Size="BadgeSize.ExtraSmall" />
+                            </div>
+                            <div class="ps-muted" style="font-size: 12px; margin-top: 4px;">@diff.Summary</div>
+                        </div>
+                        <div class="ps-muted" style="font-size: 11.5px; text-align: right;">
+                            Impacted: <strong>@diff.ImpactedAsset</strong>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public CommandManager CommandManager { get; set; } = default!;
+
+    private ApiIntegrationModel? _api;
+
+    public string Title => "API Integrations";
+    public IconDefinition Icon => FluentIcons.CloudFlow;
+    public List<DocumentToolbarItem> Items { get; } = [];
+    public bool HasChanges => false;
+
+    protected override void OnInitialized()
+    {
+        _api = StudioState.ApiIntegrations.FirstOrDefault();
+        StudioState.StateChanged += HandleStateChanged;
+    }
+
+    public void OnActivated()
+    {
+        StudioState.SetActiveAsset(null);
+        StudioState.SelectInspector(StudioState.ProjectProperties, "API Integrations", "Supplier API · OpenAPI 3.1", CommandManager);
+    }
+
+    public void OnDeactivated() { }
+
+    private void ApplyUpgrade()
+    {
+        if (_api is null) return;
+        StudioState.ApplyApiUpgrade(_api.Id);
+        ToastService.ShowSuccess("API Upgraded", $"{_api.Name} updated to v{_api.CurrentVersion}.");
+    }
+
+    private static string GetMethodClass(string method) => method.ToUpperInvariant() switch
+    {
+        "POST" => "ps-method-post",
+        "PUT" => "ps-method-put",
+        "DELETE" => "ps-method-delete",
+        _ => "ps-method-get"
+    };
+
+    private static BadgeColor GetDiffColor(ApiDiffChangeType change) => change switch
+    {
+        ApiDiffChangeType.Added => BadgeColor.Success,
+        ApiDiffChangeType.Modified => BadgeColor.Brand,
+        ApiDiffChangeType.Breaking => BadgeColor.Danger,
+        _ => BadgeColor.Subtle
+    };
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+    }
+}

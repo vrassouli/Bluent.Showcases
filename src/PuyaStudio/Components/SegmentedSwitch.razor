@@ -1,0 +1,28 @@
+<div class="ps-segmented" role="group" aria-label="@AriaLabel">
+    @foreach (var option in Options)
+    {
+        var isActive = string.Equals(Value, option, StringComparison.OrdinalIgnoreCase);
+        <button type="button"
+                class="ps-segmented-btn @(isActive ? "active" : "")"
+                aria-pressed="@isActive"
+                @onclick="@(() => SelectOption(option))">
+            @option
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<string> Options { get; set; } = [];
+    [Parameter] public string Value { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public string AriaLabel { get; set; } = "Editor mode";
+
+    private Task SelectOption(string option)
+    {
+        if (string.Equals(Value, option, StringComparison.OrdinalIgnoreCase))
+            return Task.CompletedTask;
+
+        Value = option;
+        return ValueChanged.InvokeAsync(option);
+    }
+}

@@ -25,9 +25,20 @@ A modern, minimal messenger look-and-feel showcase powered purely by dummy in-me
 - Toggleable Details pane (overview/mute/pin/pinned messages, shared files, members)
 - Contacts directory & Appearance/Preferences page with instant **Light / Dark / Brand** themes and **English LTR ↔ Persian RTL**
 
+### 3. PuyaStudio (`src/PuyaStudio`)
+A desktop-first, strictly English/LTR low-code BPMN 2.0, Phase 1 XML UI (`.uin`), and Data Connector (`.dcn`) engineering IDE showcase built on **Bluent v3 (`3.0.0-beta.2`)** with pure in-memory mock data and a responsive **Mobile Companion Dashboard** on viewports `< 768px`.
+
+**Highlights & Bluent v3 Components:**
+- **Desktop IDE Shell**: `SplitPanelContainer` + `DockPanel` / `DockBar` / `DockContainer` (Pinned & Floating modes) for Project Explorer (`Tree` / `TreeItem`), Contextual Inspector (`PropertyEditor` with `CommandManager` Undo/Redo), and Bottom Workbench (`TabList` for Problems, Console, Output)
+- **Multi-Document Workspace**: `MdiTabList` (`Reorderable="true"`), `IMdiService`, `IMdiDocument`, `Toolbar` (`SaveToolbarButton`, `UndoToolbarButton`, `RedoToolbarButton`, `MdiTabToolbarItem`), and `Ctrl+K` Command Palette (`Dialog`)
+- **Mutually Exclusive Authoring Modes**: `[ Designer | XML ]` for BPMN 2.0 (`Bluent.UI.Diagrams`) and Data Connectors (with live test sandbox); `[ XML | Preview ]` for Phase 1 `.uin` forms (`http://schemas.puya.studio/ui/2025/04`) with interactive runtime preview
+- **Operations & Governance**: Pending Publication queue (Publish / Revert / Publish All), OpenAPI Version Comparison (`Supplier API 2.4.0 → 2.5.0`), Execution Runners (`DataGrid` + Register Runner dialog), Discovery Catalog, Access Policies, and Light/Dark themes
+- **Mobile Companion Dashboard (`MediaQuery`)**: Switches automatically on `< 768px` to an operational dashboard (Pending Publication, Runners, API Diff, interactive UIN Preview) instead of cramping desktop IDE/XML editors on phones
+
 ## Run Locally
 
 ```bash
 dotnet run --project src/CashflowStudio/Bluent.CashflowStudio.csproj
 dotnet run --project src/Messenger/Bluent.Messenger.csproj
+dotnet run --project src/PuyaStudio/Bluent.PuyaStudio.csproj
 ```

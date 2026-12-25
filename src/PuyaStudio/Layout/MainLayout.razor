@@ -1,0 +1,29 @@
+@inherits LayoutComponentBase
+@inject IBluentTheme Theme
+@inject IJSRuntime JS
+@inject StudioStateService StudioState
+
+<Containers />
+<AppBusyIndicator />
+
+@Body
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        try
+        {
+            var saved = await JS.InvokeAsync<string>("puyaStudio.getTheme");
+            var isDark = string.Equals(saved, "dark", StringComparison.OrdinalIgnoreCase);
+            StudioState.IsDarkTheme = isDark;
+            await Theme.SetThemeModeAsync(isDark ? "dark" : "light");
+            StudioState.NotifyChanged();
+        }
+        catch
+        {
+            // Ignore initial interop issues during prerender/boot
+        }
+    }
+}

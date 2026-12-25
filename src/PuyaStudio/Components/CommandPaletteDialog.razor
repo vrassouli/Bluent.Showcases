@@ -1,0 +1,61 @@
+@inject StudioStateService StudioState
+
+<div style="display: flex; flex-direction: column; gap: 12px; min-width: 440px; max-width: 100%;">
+    <TextField @bind-Value="_query"
+               Placeholder="Jump to asset (.bpmn, .uin, .dcn), runner, or command..."
+               BindValueEvent="BindValueEvent.OnInput" />
+
+    <div style="max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;">
+        @foreach (var item in FilteredItems)
+        {
+            var captured = item;
+            <button type="button" class="ps-nav-row" @onclick="@(() => SelectCommand(captured))">
+                <span class="ps-nav-row-left">
+                    <Badge Text="@captured.Category" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                    <span class="ps-nav-row-name">@captured.Label</span>
+                </span>
+                <span class="ps-muted" style="font-size: 11px;">@captured.Hint</span>
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+
+    private string? _query;
+
+    private sealed record PaletteCommand(string ActionType, string TargetId, string Category, string Label, string Hint);
+
+    private IEnumerable<PaletteCommand> FilteredItems
+    {
+        get
+        {
+            var all = new List<PaletteCommand>();
+            foreach (var asset in StudioState.Assets)
+            {
+                all.Add(new PaletteCommand("asset", asset.Id, asset.Kind.ToString().ToUpperInvariant(), asset.FileName, asset.VersionBadge));
+            }
+
+            all.Add(new PaletteCommand("view", "overview", "VIEW", "Project Overview", "Dashboard & Drafts"));
+            all.Add(new PaletteCommand("view", "api-integrations", "VIEW", "API Integrations — Supplier API 2.4.0 → 2.5.0", "Diff Review"));
+            all.Add(new PaletteCommand("view", "runners", "VIEW", "Runners Management", $"{StudioState.OnlineRunnerCount} online"));
+            all.Add(new PaletteCommand("view", "config-properties", "CONFIG", "Project Properties", "PropertyEditor"));
+            all.Add(new PaletteCommand("action", "publish-all", "ACTION", "Publish All Pending Drafts", $"{StudioState.PendingCount} pending"));
+
+            if (string.IsNullOrWhiteSpace(_query))
+                return all;
+
+            var q = _query.Trim();
+            return all.Where(x =>
+                x.Label.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                x.Category.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                x.Hint.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    private void SelectCommand(PaletteCommand cmd)
+    {
+        Dialog?.Close($"{cmd.ActionType}:{cmd.TargetId}");
+    }
+}

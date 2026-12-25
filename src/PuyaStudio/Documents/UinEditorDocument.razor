@@ -1,0 +1,202 @@
+@implements IMdiDocument
+@implements IDisposable
+@inject StudioStateService StudioState
+@inject IToastService ToastService
+
+<div class="ps-doc-root">
+    <div class="ps-doc-header">
+        <div class="ps-doc-header-left">
+            <Icon Value="@FluentIcons.WindowDevTools" />
+            <div>
+                <h2 class="ps-doc-title">@(_asset?.FileName ?? "PurchaseRequest.uin")</h2>
+                <div class="ps-doc-subtitle">Phase 1 Declarative UI · <span class="ps-mono">http://schemas.puya.studio/ui/2025/04</span></div>
+            </div>
+            @if (_asset?.IsDirty == true)
+            {
+                <Badge Text="@_asset.VersionBadge" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+            }
+            else
+            {
+                <Badge Text="Published" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+            }
+        </div>
+
+        <div class="ps-row-gap">
+            <SegmentedSwitch Options="@_modes" @bind-Value="_mode" AriaLabel="UIN view mode" />
+            <Button Size="ButtonSize.Small"
+                    Appearance="ButtonAppearance.Primary"
+                    Icon="@FluentIcons.CloudArrowUp"
+                    Text="Publish"
+                    disabled="@(_asset?.IsDirty != true)"
+                    OnClick="PublishCurrent" />
+        </div>
+    </div>
+
+    @if (_mode == "XML")
+    {
+        <div class="ps-xml-container">
+            <div class="ps-xml-banner">
+                <span class="ps-mono">XML Source · Validated against ui/2025/04 XSD</span>
+                <div class="ps-row-gap">
+                    <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" Text="Validate XML" OnClick="ValidateXml" />
+                    <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Primary" Text="Save Draft XML" OnClick="SaveXmlBuffer" />
+                </div>
+            </div>
+            <textarea class="ps-xml-editor"
+                      spellcheck="false"
+                      @bind="_xmlBuffer"
+                      aria-label="UIN XML Source Editor"></textarea>
+        </div>
+    }
+    else
+    {
+        <div class="ps-doc-body">
+            <div class="ps-uin-preview-shell">
+                <div class="ps-row-between" style="margin-bottom: 14px;">
+                    <div>
+                        <h3 style="margin: 0; font-size: 18px;">Purchase Request</h3>
+                        <div class="ps-muted" style="font-size: 12.5px;">Live Runtime Preview · Bound to <span class="ps-mono">OrderFulfillment.bpmn</span></div>
+                    </div>
+                    <Badge Text="Cost Center Required" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" />
+                </div>
+
+                <div class="ps-form-grid">
+                    <div>
+                        <Label Text="Request Title" Required="LabelRequiredState.Required" />
+                        <TextField @bind-Value="_requestTitle" Placeholder="Q4 Hardware Refresh" />
+                    </div>
+                    <div>
+                        <Label Text="Department" />
+                        <SelectField @bind-Value="_department">
+                            <option value="Engineering">Engineering</option>
+                            <option value="Operations">Operations</option>
+                            <option value="Finance">Finance</option>
+                            <option value="Facilities">Facilities</option>
+                        </SelectField>
+                    </div>
+                    <div>
+                        <Label Text="Preferred Supplier (SupplierApi.dcn)" />
+                        <SelectField @bind-Value="_supplier">
+                            <option value="SUP-1042">Nordic Hardware GmbH (Tier 1)</option>
+                            <option value="SUP-2088">Pacific Components Ltd (Tier 1)</option>
+                            <option value="SUP-3110">Apex Industrial Supply (Tier 2)</option>
+                        </SelectField>
+                    </div>
+                    <div>
+                        <Label Text="Estimated Total (USD)" />
+                        <NumericField @bind-Value="_estimatedTotal" Min="0" Step="100" />
+                    </div>
+                </div>
+
+                @if (_estimatedTotal > 25000)
+                {
+                    <div style="margin-bottom: 14px;">
+                        <MessageBar Intent="MessageBarIntent.Warning" Title="VP Finance Approval Triggered">
+                            Because Estimated Total exceeds $25,000, <span class="ps-mono">Gateway_Budget</span> in OrderFulfillment.bpmn will route this task to <strong>finance.vp</strong>.
+                        </MessageBar>
+                    </div>
+                }
+
+                <div style="margin-bottom: 14px;">
+                    <Label Text="Business Justification" />
+                    <TextField @bind-Value="_justification" Rows="3" />
+                </div>
+
+                <div style="margin-bottom: 18px;">
+                    <Checkbox @bind-Value="_expedite" Label="Request expedited air freight (+$450)" />
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                    <Button Text="Save Draft" Appearance="ButtonAppearance.Outline" OnClick="SimulateSaveDraft" />
+                    <Button Text="Submit for Approval" Appearance="ButtonAppearance.Primary" OnClick="SimulateSubmit" />
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public CommandManager CommandManager { get; set; } = default!;
+    [Parameter] public string AssetId { get; set; } = "uin-purchase-request";
+
+    private static readonly string[] _modes = ["XML", "Preview"];
+    private string _mode = "Preview";
+    private StudioAsset? _asset;
+    private string _xmlBuffer = string.Empty;
+
+    private string _requestTitle = "Q4 Edge Workstation Refresh";
+    private string _department = "Engineering";
+    private string _supplier = "SUP-1042";
+    private decimal _estimatedTotal = 28500m;
+    private string _justification = "Replacement developer workstations for runner cluster verification.";
+    private bool _expedite;
+
+    public string Title => _asset?.FileName ?? "PurchaseRequest.uin";
+    public IconDefinition Icon => FluentIcons.WindowDevTools;
+    public List<DocumentToolbarItem> Items { get; } = [];
+    public bool HasChanges => _asset?.IsDirty == true;
+
+    protected override void OnInitialized()
+    {
+        _asset = StudioState.GetAsset(AssetId) ?? StudioState.Assets.FirstOrDefault(a => a.Kind == AssetKind.Uin);
+        _xmlBuffer = _asset?.XmlContent ?? string.Empty;
+        StudioState.StateChanged += HandleStateChanged;
+    }
+
+    public void OnActivated()
+    {
+        StudioState.SetActiveAsset(_asset?.Id);
+        StudioState.SelectInspector(StudioState.ProjectProperties, _asset?.FileName ?? "UIN Form", "Phase 1 XML · ui/2025/04", CommandManager);
+    }
+
+    public void OnDeactivated() { }
+
+    private void ValidateXml()
+    {
+        var valid = _xmlBuffer.Contains("<Page", StringComparison.Ordinal) && _xmlBuffer.Contains("</Page>", StringComparison.Ordinal);
+        if (valid)
+        {
+            StudioState.AddConsoleLog("Validator", "INFO", $"{_asset?.FileName} passed ui/2025/04 schema validation.");
+            ToastService.ShowSuccess("Schema Valid", "XML conforms to http://schemas.puya.studio/ui/2025/04.");
+        }
+        else
+        {
+            StudioState.AddConsoleLog("Validator", "WARN", $"{_asset?.FileName} is missing root <Page> element.");
+            ToastService.ShowWarning("Validation Warning", "Root <Page> element not found.");
+        }
+    }
+
+    private void SaveXmlBuffer()
+    {
+        if (_asset is null) return;
+        StudioState.UpdateAssetXml(_asset.Id, _xmlBuffer);
+        ToastService.ShowSuccess("XML Saved", $"Draft buffer updated for {_asset.FileName}.");
+    }
+
+    private void PublishCurrent()
+    {
+        if (_asset is null) return;
+        StudioState.PublishAsset(_asset.Id);
+        ToastService.ShowSuccess("UI Published", $"{_asset.FileName} ({_asset.Version}) published.");
+    }
+
+    private void SimulateSaveDraft()
+    {
+        StudioState.AddConsoleLog("Preview", "INFO", $"Simulated SaveDraft on '{_requestTitle}' (${_estimatedTotal:N0}).");
+        ToastService.ShowInfo("Preview Action", "SaveDraft action captured in Console.");
+    }
+
+    private void SimulateSubmit()
+    {
+        var route = _estimatedTotal > 25000 ? "VP Finance Approval" : "Reserve ERP Inventory";
+        StudioState.AddConsoleLog("Preview", "INFO", $"Simulated CompleteTask for '{_requestTitle}' (${_estimatedTotal:N0}) → next BPMN node: {route}.");
+        ToastService.ShowSuccess("Task Submitted (Preview)", $"Routed to '{route}'.");
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+    }
+}

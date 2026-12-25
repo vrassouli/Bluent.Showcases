@@ -1,0 +1,363 @@
+@page "/"
+@implements IAsyncDisposable
+@inject StudioStateService StudioState
+@inject IMdiService MdiService
+@inject IDialogService DialogService
+@inject IToastService ToastService
+@inject IBluentTheme Theme
+@inject IJSRuntime JS
+
+<PageTitle>PuyaStudio — @StudioState.ProjectProperties.ProjectName</PageTitle>
+
+<MediaQuery OnChange="HandleBreakpointChanged" />
+
+@if (_isMobile)
+{
+    <MobileCompanionShell OnToggleTheme="ToggleThemeAsync" />
+}
+else
+{
+    <DockPanel DockName="explorer" Title="Project Explorer" Icon="@FluentIcons.Folder">
+        <ProjectExplorerPanel OnOpenAsset="OpenAssetDocument"
+                              OnOpenSystemView="OpenSystemView"
+                              OnNewAssetRequested="OpenNewAssetDialog" />
+    </DockPanel>
+
+    <DockPanel DockName="inspector" Title="Inspector" Icon="@FluentIcons.Options">
+        <InspectorPanel />
+    </DockPanel>
+
+    <DockPanel DockName="workbench" Title="Workbench" Icon="@FluentIcons.WindowConsole">
+        <BottomWorkbenchPanel />
+    </DockPanel>
+
+    <SplitPanelContainer Style="height: 100vh; width: 100vw;"
+                         HeaderResizeMode="ResizeMode.Fixed"
+                         FooterResizeMode="ResizeMode.Fixed"
+                         StartSideResizeMode="ResizeMode.Fixed"
+                         EndSideResizeMode="ResizeMode.Fixed"
+                         StartMinSize="220"
+                         StartMaxSize="380"
+                         EndMinSize="240"
+                         EndMaxSize="420"
+                         BottomMinSize="130"
+                         BottomMaxSize="340">
+        <Header>
+            <header class="ps-topbar">
+                <div class="ps-topbar-left">
+                    <div class="ps-brand">
+                        <span class="ps-brand-mark">P</span>
+                        <span>PuyaStudio</span>
+                    </div>
+                    <Breadcrumb>
+                        <BreadcrumbItem Title="Projects" OnClick="@(() => OpenSystemView("overview"))" />
+                        <BreadcrumbItem Title="@StudioState.ProjectProperties.ProjectName" OnClick="@(() => OpenSystemView("overview"))" />
+                        @if (_activeTab?.Document is not null)
+                        {
+                            <BreadcrumbItem Title="@_activeTab.Document.Title" />
+                        }
+                    </Breadcrumb>
+                </div>
+
+                <div class="ps-topbar-center">
+                    <button type="button" class="ps-command-trigger" @onclick="OpenCommandPaletteAsync">
+                        <span>Search assets, runners, or commands...</span>
+                        <span class="ps-kbd">Ctrl+K</span>
+                    </button>
+                </div>
+
+                <div class="ps-topbar-right">
+                    <Badge Text="@($"{StudioState.PendingCount} Drafts")"
+                           Color="@(StudioState.PendingCount > 0 ? BadgeColor.Warning : BadgeColor.Success)"
+                           Appearance="BadgeAppearance.Tint"
+                           Size="BadgeSize.Small" />
+                    <Button Size="ButtonSize.Small"
+                            Appearance="ButtonAppearance.Primary"
+                            Icon="@FluentIcons.CloudArrowUp"
+                            Text="Publish All"
+                            disabled="@(StudioState.PendingCount == 0)"
+                            OnClick="PublishAllDrafts" />
+                    <Button Size="ButtonSize.Small"
+                            Appearance="ButtonAppearance.Subtle"
+                            Icon="@(StudioState.IsDarkTheme ? FluentIcons.WeatherSunny : FluentIcons.WeatherMoon)"
+                            Tooltip="@(StudioState.IsDarkTheme ? "Switch to Light Mode" : "Switch to Dark Mode")"
+                            OnClick="ToggleThemeAsync" />
+                    <Avatar Name="Vahid R." Size="AvatarSize.Size28" />
+                </div>
+            </header>
+        </Header>
+
+        <StartSide>
+            <div class="ps-side-rail">
+                <DockBar DockName="explorer" Orientation="Orientation.Vertical" aria-label="Explorer Dock Bar" />
+                <div style="display: flex; flex-direction: column; gap: 4px; align-items: center;">
+                    <Button Size="ButtonSize.Small"
+                            Appearance="ButtonAppearance.Subtle"
+                            Icon="@FluentIcons.Home"
+                            Tooltip="Project Overview"
+                            OnClick="@(() => OpenSystemView("overview"))" />
+                    <Button Size="ButtonSize.Small"
+                            Appearance="ButtonAppearance.Subtle"
+                            Icon="@FluentIcons.Server"
+                            Tooltip="Execution Runners"
+                            OnClick="@(() => OpenSystemView("runners"))" />
+                    <Button Size="ButtonSize.Small"
+                            Appearance="ButtonAppearance.Subtle"
+                            Icon="@FluentIcons.CloudFlow"
+                            Tooltip="API Integrations"
+                            OnClick="@(() => OpenSystemView("api-integrations"))" />
+                </div>
+            </div>
+        </StartSide>
+
+        <Start>
+            <DockContainer DockName="explorer" DefaultSize="260" @bind-DockMode="_explorerDockMode" />
+        </Start>
+
+        <Center>
+            <div class="ps-center-shell">
+                <div class="ps-workspace-toolbar">
+                    <Toolbar>
+                        <ToolbarButton Icon="@FluentIcons.Add" Text="New Asset" OnClick="OpenNewAssetDialog" />
+                        <ToolbarDivider />
+                        <SaveToolbarButton CommandManager="@_activeTab?.Document?.CommandManager"
+                                           Text="Save"
+                                           Tooltip="Save active document changes"
+                                           OnSave="HandleActiveDocumentSave" />
+                        <UndoToolbarButton CommandManager="@_activeTab?.Document?.CommandManager" />
+                        <RedoToolbarButton CommandManager="@_activeTab?.Document?.CommandManager" />
+                        <MdiTabToolbarItem Document="@_activeTab?.Document" />
+                    </Toolbar>
+
+                    <DockBar DockName="workbench" Orientation="Orientation.Horizontal" DisplayTitle="true" aria-label="Bottom Workbench Bar" />
+                </div>
+
+                <div class="ps-mdi-host">
+                    <MdiTabList TabChanged="OnActiveTabChanged"
+                                Reorderable="true"
+                                @bind-TabOrder="_tabOrder">
+                        <EmptyContent>
+                            <div style="padding: 40px; text-align: center;">
+                                <h3 style="margin: 0 0 8px;">No open documents</h3>
+                                <p class="ps-muted" style="margin: 0 0 16px;">Select an asset from Project Explorer or launch a quick start document.</p>
+                                <div class="ps-row-gap" style="justify-content: center;">
+                                    <Button Appearance="ButtonAppearance.Primary" Text="Open Overview" OnClick="@(() => OpenSystemView("overview"))" />
+                                    <Button Text="Open OrderFulfillment.bpmn" OnClick="@(() => OpenAssetById("bpmn-order-fulfillment"))" />
+                                </div>
+                            </div>
+                        </EmptyContent>
+                    </MdiTabList>
+                </div>
+            </div>
+        </Center>
+
+        <End>
+            <DockContainer DockName="inspector" DefaultSize="290" @bind-DockMode="_inspectorDockMode" />
+        </End>
+
+        <EndSide>
+            <div class="ps-side-rail end">
+                <DockBar DockName="inspector" Orientation="Orientation.Vertical" aria-label="Inspector Dock Bar" />
+            </div>
+        </EndSide>
+
+        <Bottom>
+            <DockContainer DockName="workbench" DefaultSize="185" @bind-DockMode="_workbenchDockMode" />
+        </Bottom>
+
+        <Footer>
+            <footer class="ps-statusbar">
+                <div class="ps-status-group">
+                    <span><span class="ps-status-dot online"></span>@StudioState.ProjectProperties.DefaultRunnerPool (@StudioState.OnlineRunnerCount/@StudioState.Runners.Count online)</span>
+                    <span><span class="ps-status-dot draft"></span>@StudioState.PendingCount pending publication</span>
+                    <span>@StudioState.Problems.Count problem(s)</span>
+                </div>
+                <div class="ps-status-group">
+                    <span>Bluent v3 · MdiTab · DockPanel · SplitPanel · PropertyEditor</span>
+                    <span>LTR · EN</span>
+                </div>
+            </footer>
+        </Footer>
+    </SplitPanelContainer>
+}
+
+@code {
+    private bool _isMobile;
+    private bool _initializedWorkspace;
+    private IMdiTab? _activeTab;
+    private IReadOnlyList<string>? _tabOrder;
+    private DockMode _explorerDockMode = DockMode.Pinned;
+    private DockMode _inspectorDockMode = DockMode.Pinned;
+    private DockMode _workbenchDockMode = DockMode.Pinned;
+    private DotNetObjectReference<Index>? _dotNetRef;
+
+    protected override void OnInitialized()
+    {
+        StudioState.StateChanged += HandleStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            try
+            {
+                await JS.InvokeVoidAsync("puyaStudio.registerShortcuts", _dotNetRef);
+            }
+            catch
+            {
+                // Ignore if JS not ready
+            }
+        }
+
+        if (!_isMobile && !_initializedWorkspace)
+        {
+            _initializedWorkspace = true;
+            MdiService.OpenDocument<ProjectOverviewDocument>(id: "sys-overview");
+            OpenAssetById("bpmn-order-fulfillment");
+            StateHasChanged();
+        }
+    }
+
+    private void HandleBreakpointChanged(Breakpoints breakpoint)
+    {
+        var mobile = breakpoint is Breakpoints.Xs or Breakpoints.Sm;
+        if (_isMobile != mobile)
+        {
+            _isMobile = mobile;
+            if (breakpoint == Breakpoints.Md)
+            {
+                _explorerDockMode = DockMode.Floating;
+                _inspectorDockMode = DockMode.Floating;
+            }
+            else if (!mobile)
+            {
+                _explorerDockMode = DockMode.Pinned;
+                _inspectorDockMode = DockMode.Pinned;
+            }
+            StateHasChanged();
+        }
+    }
+
+    private void OnActiveTabChanged(IMdiTab? tab)
+    {
+        _activeTab = tab;
+        StateHasChanged();
+    }
+
+    private void OpenAssetById(string assetId)
+    {
+        var asset = StudioState.GetAsset(assetId);
+        if (asset is not null) OpenAssetDocument(asset);
+    }
+
+    private void OpenAssetDocument(StudioAsset asset)
+    {
+        var parameters = new Dictionary<string, object?> { ["AssetId"] = asset.Id };
+        switch (asset.Kind)
+        {
+            case AssetKind.Bpmn:
+                MdiService.OpenDocument<BpmnDesignerDocument>(id: $"asset-{asset.Id}", parameters: parameters);
+                break;
+            case AssetKind.Uin:
+                MdiService.OpenDocument<UinEditorDocument>(id: $"asset-{asset.Id}", parameters: parameters);
+                break;
+            case AssetKind.Dcn:
+                MdiService.OpenDocument<DcnDesignerDocument>(id: $"asset-{asset.Id}", parameters: parameters);
+                break;
+        }
+    }
+
+    private void OpenSystemView(string viewKey)
+    {
+        switch (viewKey)
+        {
+            case "overview":
+                MdiService.OpenDocument<ProjectOverviewDocument>(id: "sys-overview");
+                break;
+            case "api-integrations":
+                MdiService.OpenDocument<ApiIntegrationsDocument>(id: "sys-api-integrations");
+                break;
+            case "runners":
+                MdiService.OpenDocument<RunnersDocument>(id: "sys-runners");
+                break;
+            case "config-discovery":
+                MdiService.OpenDocument<ProjectConfigDocument>(id: "sys-config-discovery", parameters: new Dictionary<string, object?> { ["InitialSection"] = "discovery" });
+                break;
+            case "config-policies":
+                MdiService.OpenDocument<ProjectConfigDocument>(id: "sys-config-policies", parameters: new Dictionary<string, object?> { ["InitialSection"] = "policies" });
+                break;
+            case "config-properties":
+                MdiService.OpenDocument<ProjectConfigDocument>(id: "sys-config-properties", parameters: new Dictionary<string, object?> { ["InitialSection"] = "properties" });
+                break;
+        }
+    }
+
+    private async Task OpenNewAssetDialog()
+    {
+        var result = await DialogService.ShowAsync<NewAssetDialog>("Create New Studio Asset");
+        if (result is StudioAsset created)
+        {
+            ToastService.ShowSuccess("Asset Created", $"Created draft {created.FileName}.");
+            OpenAssetDocument(created);
+        }
+    }
+
+    [JSInvokable]
+    public Task OpenCommandPaletteFromJs() => OpenCommandPaletteAsync();
+
+    private async Task OpenCommandPaletteAsync()
+    {
+        var result = await DialogService.ShowAsync<CommandPaletteDialog>("Command Palette");
+        if (result is string cmd && cmd.Contains(':'))
+        {
+            var parts = cmd.Split(':', 2);
+            switch (parts[0])
+            {
+                case "asset":
+                    OpenAssetById(parts[1]);
+                    break;
+                case "view":
+                    OpenSystemView(parts[1]);
+                    break;
+                case "action" when parts[1] == "publish-all":
+                    PublishAllDrafts();
+                    break;
+            }
+        }
+    }
+
+    private void HandleActiveDocumentSave()
+    {
+        _activeTab?.Document?.CommandManager?.SetSavePoint();
+        StudioState.AddConsoleLog("Workspace", "INFO", $"Saved changes in '{_activeTab?.Document?.Title ?? "document"}'.");
+        ToastService.ShowSuccess("Saved", $"Saved '{_activeTab?.Document?.Title ?? "document"}'.");
+    }
+
+    private void PublishAllDrafts()
+    {
+        var count = StudioState.PendingCount;
+        if (count == 0) return;
+        StudioState.PublishAllDrafts();
+        ToastService.ShowSuccess("Published", $"Published {count} draft asset(s) to {StudioState.ProjectProperties.DefaultRunnerPool}.");
+    }
+
+    private async Task ToggleThemeAsync()
+    {
+        StudioState.IsDarkTheme = !StudioState.IsDarkTheme;
+        var mode = StudioState.IsDarkTheme ? "dark" : "light";
+        await Theme.SetThemeModeAsync(mode);
+        try { await JS.InvokeVoidAsync("puyaStudio.setTheme", mode); } catch { }
+        StudioState.NotifyChanged();
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+        try { await JS.InvokeVoidAsync("puyaStudio.unregisterShortcuts"); } catch { }
+        _dotNetRef?.Dispose();
+    }
+}

@@ -1,0 +1,204 @@
+@implements IMdiDocument
+@implements IDisposable
+@inject StudioStateService StudioState
+@inject IMdiService MdiService
+@inject IToastService ToastService
+
+<div class="ps-doc-root">
+    <div class="ps-doc-header">
+        <div class="ps-doc-header-left">
+            <Icon Value="@FluentIcons.Home" />
+            <div>
+                <h2 class="ps-doc-title">@StudioState.ProjectProperties.ProjectName</h2>
+                <div class="ps-doc-subtitle">Workspace Overview · <span class="ps-mono">@StudioState.ProjectProperties.Slug</span></div>
+            </div>
+        </div>
+        <div class="ps-row-gap">
+            <Badge Text="@($"{StudioState.PendingCount} Pending Publication")"
+                   Color="@(StudioState.PendingCount > 0 ? BadgeColor.Warning : BadgeColor.Success)"
+                   Appearance="BadgeAppearance.Tint" />
+            <Button Text="Publish All Drafts"
+                    Icon="@FluentIcons.CloudArrowUp"
+                    Appearance="ButtonAppearance.Primary"
+                    Size="ButtonSize.Small"
+                    disabled="@(StudioState.PendingCount == 0)"
+                    OnClick="PublishAll" />
+        </div>
+    </div>
+
+    <div class="ps-doc-body">
+        <div class="ps-kpi-grid">
+            <div class="ps-card">
+                <div class="ps-kpi-label">BPMN Flows (.bpmn)</div>
+                <div class="ps-kpi-value">@StudioState.Assets.Count(a => a.Kind == AssetKind.Bpmn)</div>
+                <div class="ps-kpi-sub">@StudioState.Assets.Count(a => a.Kind == AssetKind.Bpmn && a.IsDirty) draft change(s)</div>
+            </div>
+            <div class="ps-card">
+                <div class="ps-kpi-label">User Interfaces (.uin)</div>
+                <div class="ps-kpi-value">@StudioState.Assets.Count(a => a.Kind == AssetKind.Uin)</div>
+                <div class="ps-kpi-sub">Phase 1 XML · 2025/04 schema</div>
+            </div>
+            <div class="ps-card">
+                <div class="ps-kpi-label">Data Connectors (.dcn)</div>
+                <div class="ps-kpi-value">@StudioState.Assets.Count(a => a.Kind == AssetKind.Dcn)</div>
+                <div class="ps-kpi-sub">REST &amp; SQL bindings</div>
+            </div>
+            <div class="ps-card">
+                <div class="ps-kpi-label">Active Runners</div>
+                <div class="ps-kpi-value">@StudioState.OnlineRunnerCount / @StudioState.Runners.Count</div>
+                <div class="ps-kpi-sub">@StudioState.Runners.Sum(r => r.ActiveFlows) live flow instances</div>
+            </div>
+        </div>
+
+        <div class="ps-two-col">
+            <section class="ps-card">
+                <div class="ps-card-title">
+                    <span>Pending Publication</span>
+                    <Badge Text="@StudioState.PendingCount.ToString()" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                </div>
+
+                @if (StudioState.PendingCount == 0)
+                {
+                    <MessageBar Intent="MessageBarIntent.Success" Title="All assets published">
+                        Every flow, UI form, and data connector in @StudioState.ProjectProperties.ProjectName is synced with @StudioState.ProjectProperties.DefaultRunnerPool.
+                    </MessageBar>
+                }
+                else
+                {
+                    <div style="display: flex; flex-direction: column; gap: 8px;">
+                        @foreach (var asset in StudioState.PendingAssets.ToList())
+                        {
+                            var captured = asset;
+                            <div class="ps-diff-row" style="margin-bottom: 0;">
+                                <div style="min-width: 0;">
+                                    <div class="ps-row-gap">
+                                        <strong style="font-size: 13px;">@captured.FileName</strong>
+                                        <Badge Text="@captured.VersionBadge" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                    </div>
+                                    <div class="ps-muted" style="font-size: 11.5px; margin-top: 2px;">
+                                        Modified by @captured.ModifiedBy · @captured.ModifiedAt
+                                    </div>
+                                </div>
+                                <div class="ps-row-gap">
+                                    <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" Text="Open" OnClick="@(() => OpenAsset(captured))" />
+                                    <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" Text="Revert" OnClick="@(() => RevertAsset(captured))" />
+                                    <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Primary" Text="Publish" OnClick="@(() => PublishAsset(captured))" />
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+
+            <section class="ps-card">
+                <div class="ps-card-title">
+                    <span>Quick Jump &amp; Integrations</span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    @if (StudioState.ApiIntegrations.FirstOrDefault(a => a.HasPendingUpgrade) is { } pendingApi)
+                    {
+                        <MessageBar Intent="MessageBarIntent.Warning" Title="@($"{pendingApi.Name} {pendingApi.CurrentVersion} → {pendingApi.AvailableVersion}")">
+                            OpenAPI contract update available with 1 breaking removal and 1 new rating endpoint.
+                        </MessageBar>
+                    }
+
+                    <ActionCard Title="OrderFulfillment.bpmn"
+                                Description="Open BPMN 2.0 Designer with interactive diagram & PropertyEditor"
+                                Icon="@FluentIcons.Flow"
+                                OnClick="@(() => OpenAssetById("bpmn-order-fulfillment"))" />
+
+                    <ActionCard Title="PurchaseRequest.uin"
+                                Description="Edit Phase 1 XML form and test live Runtime Preview"
+                                Icon="@FluentIcons.WindowDevTools"
+                                OnClick="@(() => OpenAssetById("uin-purchase-request"))" />
+
+                    <ActionCard Title="SupplierApi.dcn"
+                                Description="Inspect REST connector topology & test live endpoint mapping"
+                                Icon="@FluentIcons.PlugConnected"
+                                OnClick="@(() => OpenAssetById("dcn-supplier-api"))" />
+
+                    <ActionCard Title="Supplier API Version Comparison"
+                                Description="Review 2.4.0 → 2.5.0 OpenAPI endpoint diff and apply upgrade"
+                                Icon="@FluentIcons.CloudFlow"
+                                OnClick="OpenApiIntegrations" />
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public CommandManager CommandManager { get; set; } = default!;
+
+    public string Title => "Overview";
+    public IconDefinition Icon => FluentIcons.Home;
+    public List<DocumentToolbarItem> Items { get; } = [];
+    public bool HasChanges => false;
+
+    protected override void OnInitialized()
+    {
+        StudioState.StateChanged += HandleStateChanged;
+    }
+
+    public void OnActivated()
+    {
+        StudioState.SetActiveAsset(null);
+        StudioState.SelectInspector(StudioState.ProjectProperties, "Project Properties", StudioState.ProjectProperties.Slug, CommandManager);
+    }
+
+    public void OnDeactivated() { }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    private void OpenAssetById(string id)
+    {
+        var asset = StudioState.GetAsset(id);
+        if (asset is not null) OpenAsset(asset);
+    }
+
+    private void OpenAsset(StudioAsset asset)
+    {
+        var parameters = new Dictionary<string, object?> { ["AssetId"] = asset.Id };
+        switch (asset.Kind)
+        {
+            case AssetKind.Bpmn:
+                MdiService.OpenDocument<BpmnDesignerDocument>(id: $"asset-{asset.Id}", parameters: parameters);
+                break;
+            case AssetKind.Uin:
+                MdiService.OpenDocument<UinEditorDocument>(id: $"asset-{asset.Id}", parameters: parameters);
+                break;
+            case AssetKind.Dcn:
+                MdiService.OpenDocument<DcnDesignerDocument>(id: $"asset-{asset.Id}", parameters: parameters);
+                break;
+        }
+    }
+
+    private void OpenApiIntegrations()
+    {
+        MdiService.OpenDocument<ApiIntegrationsDocument>(id: "sys-api-integrations");
+    }
+
+    private void PublishAsset(StudioAsset asset)
+    {
+        StudioState.PublishAsset(asset.Id);
+        ToastService.ShowSuccess("Published", $"{asset.FileName} ({asset.Version}) deployed to {StudioState.ProjectProperties.DefaultRunnerPool}.");
+    }
+
+    private void RevertAsset(StudioAsset asset)
+    {
+        StudioState.RevertAsset(asset.Id);
+        ToastService.ShowWarning("Draft Reverted", $"{asset.FileName} restored to published state.");
+    }
+
+    private void PublishAll()
+    {
+        var count = StudioState.PendingCount;
+        StudioState.PublishAllDrafts();
+        ToastService.ShowSuccess("Batch Published", $"Published {count} asset(s) to {StudioState.ProjectProperties.DefaultRunnerPool}.");
+    }
+
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+    }
+}

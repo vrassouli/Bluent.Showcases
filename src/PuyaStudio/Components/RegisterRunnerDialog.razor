@@ -1,0 +1,41 @@
+@inject StudioStateService StudioState
+
+<div style="display: flex; flex-direction: column; gap: 14px; min-width: 380px;">
+    <div>
+        <Label Text="Runner Name" />
+        <TextField @bind-Value="_name" Placeholder="e.g. AP-South Edge Runner" />
+    </div>
+
+    <div>
+        <Label Text="Region" />
+        <TextField @bind-Value="_region" Placeholder="e.g. ap-southeast-1" />
+    </div>
+
+    <div>
+        <Label Text="Environment" />
+        <SelectField @bind-Value="_environment">
+            <option value="Production">Production</option>
+            <option value="Staging">Staging</option>
+            <option value="Development">Development</option>
+        </SelectField>
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
+        <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
+        <Button Text="Register Runner" Appearance="ButtonAppearance.Primary" OnClick="Register" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+
+    private string _name = "AP-South Edge Runner";
+    private string _region = "ap-southeast-1";
+    private string _environment = "Staging";
+
+    private void Register()
+    {
+        var runner = StudioState.RegisterRunner(_name, _region, _environment);
+        Dialog?.Close(runner);
+    }
+}

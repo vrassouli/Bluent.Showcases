@@ -1,0 +1,16 @@
+<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>PuyaStudio</PageTitle>
+        <LayoutView Layout="@typeof(MainLayout)">
+            <div style="padding: 32px;">
+                <h2>Workspace view not found</h2>
+                <p>Return to the PuyaStudio workspace.</p>
+                <a href="./">Open PuyaStudio</a>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

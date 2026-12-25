@@ -1,0 +1,220 @@
+@implements IDisposable
+@inject StudioStateService StudioState
+@inject IToastService ToastService
+
+<div class="ps-mobile-shell">
+    <header class="ps-mobile-header">
+        <div class="ps-brand">
+            <span class="ps-brand-mark">P</span>
+            <div>
+                <div style="font-size: 13.5px; line-height: 1.1;">PuyaStudio</div>
+                <div class="ps-muted" style="font-size: 11px; font-weight: 400;">Companion · @StudioState.ProjectProperties.ProjectName</div>
+            </div>
+        </div>
+        <Button Size="ButtonSize.Small"
+                Appearance="ButtonAppearance.Subtle"
+                Icon="@(StudioState.IsDarkTheme ? FluentIcons.WeatherSunny : FluentIcons.WeatherMoon)"
+                Tooltip="Toggle Theme"
+                OnClick="OnToggleTheme" />
+    </header>
+
+    <main class="ps-mobile-content">
+        @if (_tab == "dashboard")
+        {
+            <div class="ps-kpi-grid" style="grid-template-columns: repeat(2, 1fr); margin-bottom: 4px;">
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Pending Drafts</div>
+                    <div class="ps-kpi-value">@StudioState.PendingCount</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Runners Online</div>
+                    <div class="ps-kpi-value">@StudioState.OnlineRunnerCount/@StudioState.Runners.Count</div>
+                </div>
+            </div>
+
+            <section class="ps-card">
+                <div class="ps-card-title">
+                    <span>Pending Publication</span>
+                    <Button Size="ButtonSize.Small"
+                            Appearance="ButtonAppearance.Primary"
+                            Text="Publish All"
+                            disabled="@(StudioState.PendingCount == 0)"
+                            OnClick="PublishAll" />
+                </div>
+
+                @if (StudioState.PendingCount == 0)
+                {
+                    <MessageBar Intent="MessageBarIntent.Success" Title="Up to date">
+                        All assets are published to @StudioState.ProjectProperties.DefaultRunnerPool.
+                    </MessageBar>
+                }
+                else
+                {
+                    @foreach (var asset in StudioState.PendingAssets.ToList())
+                    {
+                        var captured = asset;
+                        <div class="ps-diff-row">
+                            <div>
+                                <strong style="font-size: 13px;">@captured.FileName</strong>
+                                <div class="ps-muted" style="font-size: 11.5px;">@captured.VersionBadge · @captured.ModifiedAt</div>
+                            </div>
+                            <div class="ps-row-gap">
+                                <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" Text="Revert" OnClick="@(() => Revert(captured))" />
+                                <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Primary" Text="Publish" OnClick="@(() => Publish(captured))" />
+                            </div>
+                        </div>
+                    }
+                }
+            </section>
+
+            <section class="ps-desktop-notice">
+                <Icon Value="@FluentIcons.Desktop" />
+                <div style="font-weight: 600; font-size: 13px; margin-top: 6px;">Desktop Workspace Required for Authoring</div>
+                <div class="ps-muted" style="font-size: 12px; margin-top: 4px;">
+                    BPMN 2.0 canvas, XML source editing, and split-panel PropertyEditor are optimized for tablet/desktop screens (&ge; 768px). Use Mobile Companion for approvals, runner monitoring, API diffs, and live form preview.
+                </div>
+            </section>
+        }
+        else if (_tab == "runners")
+        {
+            @foreach (var runner in StudioState.Runners)
+            {
+                var captured = runner;
+                <div class="ps-card">
+                    <div class="ps-row-between" style="margin-bottom: 6px;">
+                        <strong>@captured.Name</strong>
+                        <Badge Text="@captured.Status.ToString()"
+                               Color="@(captured.Status == RunnerStatus.Online ? BadgeColor.Success : captured.Status == RunnerStatus.Offline ? BadgeColor.Danger : BadgeColor.Warning)"
+                               Appearance="BadgeAppearance.Tint"
+                               Size="BadgeSize.Small" />
+                    </div>
+                    <div class="ps-muted" style="font-size: 12px; margin-bottom: 10px;">
+                        @captured.Region · @captured.Environment · @captured.ActiveFlows active flows · CPU @captured.CpuPercent%
+                    </div>
+                    <Button Size="ButtonSize.Small"
+                            Appearance="ButtonAppearance.Outline"
+                            Text="@(captured.Status == RunnerStatus.Offline ? "Resume Runner" : "Pause Runner")"
+                            OnClick="@(() => StudioState.ToggleRunnerStatus(captured.Id))" />
+                </div>
+            }
+        }
+        else if (_tab == "preview")
+        {
+            <div class="ps-card">
+                <div class="ps-card-title">
+                    <span>PurchaseRequest.uin</span>
+                    <Badge Text="Live Preview" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 12px;">
+                    <div>
+                        <Label Text="Request Title" Required="LabelRequiredState.Required" />
+                        <TextField @bind-Value="_mobileTitle" />
+                    </div>
+                    <div>
+                        <Label Text="Estimated Total (USD)" />
+                        <NumericField @bind-Value="_mobileAmount" Min="0" Step="100" />
+                    </div>
+                    <Button Appearance="ButtonAppearance.Primary" Text="Submit Task (Preview)" OnClick="SubmitMobilePreview" />
+                </div>
+            </div>
+        }
+        else
+        {
+            @if (StudioState.ApiIntegrations.FirstOrDefault() is { } api)
+            {
+                <div class="ps-card">
+                    <div class="ps-card-title">
+                        <span>@api.Name (@api.CurrentVersion → @api.AvailableVersion)</span>
+                        <Button Size="ButtonSize.Small"
+                                Appearance="ButtonAppearance.Primary"
+                                Text="@(api.HasPendingUpgrade ? "Upgrade" : "Synced")"
+                                disabled="@(!api.HasPendingUpgrade)"
+                                OnClick="@(() => UpgradeApi(api))" />
+                    </div>
+                    @foreach (var diff in api.Diffs)
+                    {
+                        <div class="ps-diff-row">
+                            <div>
+                                <div class="ps-row-gap">
+                                    <span class="ps-method-pill ps-method-get">@diff.Method</span>
+                                    <span class="ps-mono" style="font-size: 11.5px;">@diff.Path</span>
+                                </div>
+                                <div class="ps-muted" style="font-size: 11.5px; margin-top: 3px;">@diff.Summary</div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+    </main>
+
+    <nav class="ps-mobile-nav" aria-label="Mobile Companion Navigation">
+        <button type="button" class="ps-mobile-nav-btn @(_tab == "dashboard" ? "active" : "")" @onclick="@(() => _tab = "dashboard")">
+            <Icon Value="@FluentIcons.Home" />
+            <span>Dashboard</span>
+        </button>
+        <button type="button" class="ps-mobile-nav-btn @(_tab == "runners" ? "active" : "")" @onclick="@(() => _tab = "runners")">
+            <Icon Value="@FluentIcons.Server" />
+            <span>Runners</span>
+        </button>
+        <button type="button" class="ps-mobile-nav-btn @(_tab == "preview" ? "active" : "")" @onclick="@(() => _tab = "preview")">
+            <Icon Value="@FluentIcons.WindowDevTools" />
+            <span>UI Preview</span>
+        </button>
+        <button type="button" class="ps-mobile-nav-btn @(_tab == "api" ? "active" : "")" @onclick="@(() => _tab = "api")">
+            <Icon Value="@FluentIcons.CloudFlow" />
+            <span>API Diff</span>
+        </button>
+    </nav>
+</div>
+
+@code {
+    [Parameter] public EventCallback OnToggleTheme { get; set; }
+
+    private string _tab = "dashboard";
+    private string _mobileTitle = "Q4 Edge Workstation Refresh";
+    private decimal _mobileAmount = 28500m;
+
+    protected override void OnInitialized()
+    {
+        StudioState.StateChanged += HandleStateChanged;
+    }
+
+    private void Publish(StudioAsset asset)
+    {
+        StudioState.PublishAsset(asset.Id);
+        ToastService.ShowSuccess("Published", $"{asset.FileName} published.");
+    }
+
+    private void Revert(StudioAsset asset)
+    {
+        StudioState.RevertAsset(asset.Id);
+        ToastService.ShowWarning("Reverted", $"{asset.FileName} reverted.");
+    }
+
+    private void PublishAll()
+    {
+        StudioState.PublishAllDrafts();
+        ToastService.ShowSuccess("Published", "All pending drafts published.");
+    }
+
+    private void SubmitMobilePreview()
+    {
+        var route = _mobileAmount > 25000 ? "VP Finance Approval" : "Reserve ERP Inventory";
+        StudioState.AddConsoleLog("Mobile Preview", "INFO", $"Submitted '{_mobileTitle}' (${_mobileAmount:N0}) → {route}.");
+        ToastService.ShowSuccess("Submitted", $"Routed to {route}.");
+    }
+
+    private void UpgradeApi(ApiIntegrationModel api)
+    {
+        StudioState.ApplyApiUpgrade(api.Id);
+        ToastService.ShowSuccess("API Upgraded", $"{api.Name} upgraded to v{api.CurrentVersion}.");
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+    }
+}

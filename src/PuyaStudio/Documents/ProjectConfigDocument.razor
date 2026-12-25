@@ -1,0 +1,126 @@
+@implements IMdiDocument
+@inject StudioStateService StudioState
+
+<div class="ps-doc-root">
+    <div class="ps-doc-header">
+        <div class="ps-doc-header-left">
+            <Icon Value="@FluentIcons.Settings" />
+            <div>
+                <h2 class="ps-doc-title">Project Configuration</h2>
+                <div class="ps-doc-subtitle">@StudioState.ProjectProperties.ProjectName · Discovery, Access Policies &amp; Properties</div>
+            </div>
+        </div>
+        <TabList SelectedValue="@_section" SelectedValueChanged="OnSectionChanged">
+            <Tab Value="properties" Text="Project Properties" />
+            <Tab Value="discovery" Text="Discovery Catalog" />
+            <Tab Value="policies" Text="Access Policies" />
+        </TabList>
+    </div>
+
+    <div class="ps-doc-body">
+        @if (_section == "properties")
+        {
+            <div class="ps-card" style="max-width: 680px;">
+                <div class="ps-card-title">
+                    <span>Project Properties</span>
+                    <Badge Text="Bluent PropertyEditor" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                </div>
+                <PropertyEditor Object="@StudioState.ProjectProperties"
+                                Categorize="true"
+                                LabelWidth="180"
+                                CommandManager="@CommandManager"
+                                PropertyUpdated="OnPropertyUpdated" />
+            </div>
+        }
+        else if (_section == "discovery")
+        {
+            <div class="ps-card">
+                <div class="ps-card-title">
+                    <span>Service Discovery Catalog</span>
+                </div>
+                @foreach (var entry in StudioState.DiscoveryCatalog)
+                {
+                    <div class="ps-diff-row">
+                        <div>
+                            <div class="ps-row-gap">
+                                <strong>@entry.DisplayName</strong>
+                                <span class="ps-mono ps-muted" style="font-size: 11.5px;">@entry.ServiceKey</span>
+                            </div>
+                            <div class="ps-mono ps-muted" style="font-size: 11.5px; margin-top: 3px;">@entry.Endpoint · @entry.Protocol</div>
+                        </div>
+                        <Badge Text="@entry.Status"
+                               Color="@(entry.Status == "Healthy" ? BadgeColor.Success : BadgeColor.Brand)"
+                               Appearance="BadgeAppearance.Tint"
+                               Size="BadgeSize.Small" />
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="ps-card">
+                <div class="ps-card-title">
+                    <span>Role-Based Access Policies</span>
+                </div>
+                @foreach (var rule in StudioState.AccessPolicies)
+                {
+                    <div class="ps-diff-row">
+                        <div>
+                            <strong>@rule.Role</strong>
+                            <div class="ps-muted" style="font-size: 12px; margin-top: 2px;">Scope: @rule.Scope · @rule.Permissions</div>
+                        </div>
+                        <Badge Text="@(rule.Inherited ? "Inherited" : "Project Override")"
+                               Color="@(rule.Inherited ? BadgeColor.Subtle : BadgeColor.Informative)"
+                               Appearance="BadgeAppearance.Tint"
+                               Size="BadgeSize.Small" />
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public CommandManager CommandManager { get; set; } = default!;
+    [Parameter] public string InitialSection { get; set; } = "properties";
+
+    private string _section = "properties";
+
+    public string Title => _section switch
+    {
+        "discovery" => "Discovery Catalog",
+        "policies" => "Access Policies",
+        _ => "Project Properties"
+    };
+
+    public IconDefinition Icon => FluentIcons.Settings;
+    public List<DocumentToolbarItem> Items { get; } = [];
+    public bool HasChanges => CommandManager?.HasChanges == true;
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrWhiteSpace(InitialSection))
+            _section = InitialSection;
+    }
+
+    public void OnActivated()
+    {
+        StudioState.SetActiveAsset(null);
+        StudioState.SelectInspector(StudioState.ProjectProperties, "Project Properties", StudioState.ProjectProperties.Slug, CommandManager);
+    }
+
+    public void OnDeactivated() { }
+
+    private void OnSectionChanged(string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            _section = value;
+    }
+
+    private Task OnPropertyUpdated()
+    {
+        StudioState.AddConsoleLog("Config", "INFO", "Updated project properties.");
+        StudioState.NotifyChanged();
+        return Task.CompletedTask;
+    }
+}

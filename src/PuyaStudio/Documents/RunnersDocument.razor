@@ -1,0 +1,122 @@
+@implements IMdiDocument
+@implements IDisposable
+@inject StudioStateService StudioState
+@inject IDialogService DialogService
+@inject IToastService ToastService
+
+<div class="ps-doc-root">
+    <div class="ps-doc-header">
+        <div class="ps-doc-header-left">
+            <Icon Value="@FluentIcons.Server" />
+            <div>
+                <h2 class="ps-doc-title">Execution Runners</h2>
+                <div class="ps-doc-subtitle">@StudioState.OnlineRunnerCount of @StudioState.Runners.Count runners healthy · @StudioState.Runners.Sum(r => r.ActiveFlows) active flows</div>
+            </div>
+        </div>
+        <Button Size="ButtonSize.Small"
+                Appearance="ButtonAppearance.Primary"
+                Icon="@FluentIcons.Add"
+                Text="Register Runner"
+                OnClick="OpenRegisterDialog" />
+    </div>
+
+    <div class="ps-doc-body">
+        <div class="ps-card" style="padding: 0; overflow: hidden;">
+            <DataGrid @ref="_grid"
+                      TItem="RunnerNodeModel"
+                      ItemsProvider="LoadRunners"
+                      RowSize="42">
+                <Columns>
+                    <DataGridColumn TItem="RunnerNodeModel" Header="Runner Name" Field="r => r.Name" Width="200" />
+                    <DataGridColumn TItem="RunnerNodeModel" Header="Region" Field="r => r.Region" Width="120" />
+                    <DataGridColumn TItem="RunnerNodeModel" Header="Environment" Field="r => r.Environment" Width="140" />
+                    <DataGridColumn TItem="RunnerNodeModel" Header="Status" Width="115">
+                        <Badge Text="@context.Status.ToString()"
+                               Color="@GetStatusColor(context.Status)"
+                               Appearance="BadgeAppearance.Tint"
+                               Size="BadgeSize.Small" />
+                    </DataGridColumn>
+                    <DataGridColumn TItem="RunnerNodeModel" Header="Active Flows" Field="r => r.ActiveFlows" Width="110" />
+                    <DataGridColumn TItem="RunnerNodeModel" Header="CPU / Mem" Width="120">
+                        <span class="ps-mono" style="font-size: 12px;">@context.CpuPercent% / @context.MemoryPercent%</span>
+                    </DataGridColumn>
+                    <DataGridColumn TItem="RunnerNodeModel" Header="Heartbeat" Field="r => r.LastHeartbeat" Width="120" />
+                    <DataGridColumn TItem="RunnerNodeModel" Header="Action" Width="110">
+                        <Button Size="ButtonSize.Small"
+                                Appearance="ButtonAppearance.Subtle"
+                                Text="@(context.Status == RunnerStatus.Offline ? "Resume" : "Pause")"
+                                OnClick="@(() => ToggleRunner(context))" />
+                    </DataGridColumn>
+                </Columns>
+            </DataGrid>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public CommandManager CommandManager { get; set; } = default!;
+
+    private DataGrid<RunnerNodeModel>? _grid;
+
+    public string Title => "Runners";
+    public IconDefinition Icon => FluentIcons.Server;
+    public List<DocumentToolbarItem> Items { get; } = [];
+    public bool HasChanges => false;
+
+    protected override void OnInitialized()
+    {
+        StudioState.StateChanged += HandleStateChanged;
+    }
+
+    public void OnActivated()
+    {
+        StudioState.SetActiveAsset(null);
+        StudioState.SelectInspector(StudioState.ProjectProperties, "Runners Pool", StudioState.ProjectProperties.DefaultRunnerPool, CommandManager);
+    }
+
+    public void OnDeactivated() { }
+
+    private ValueTask<ItemsProviderResult<RunnerNodeModel>> LoadRunners(ItemsProviderRequest request)
+    {
+        var items = StudioState.Runners.Skip(request.StartIndex).Take(request.Count).ToList();
+        return ValueTask.FromResult(new ItemsProviderResult<RunnerNodeModel>(items, StudioState.Runners.Count));
+    }
+
+    private async Task OpenRegisterDialog()
+    {
+        var result = await DialogService.ShowAsync<RegisterRunnerDialog>("Register Execution Runner");
+        if (result is RunnerNodeModel runner)
+        {
+            ToastService.ShowSuccess("Runner Registered", $"'{runner.Name}' is now online in {runner.Region}.");
+            if (_grid is not null) await _grid.RefreshAsync();
+        }
+    }
+
+    private async Task ToggleRunner(RunnerNodeModel runner)
+    {
+        StudioState.ToggleRunnerStatus(runner.Id);
+        if (_grid is not null) await _grid.RefreshAsync();
+    }
+
+    private static BadgeColor GetStatusColor(RunnerStatus status) => status switch
+    {
+        RunnerStatus.Online => BadgeColor.Success,
+        RunnerStatus.Busy => BadgeColor.Brand,
+        RunnerStatus.Degraded => BadgeColor.Warning,
+        _ => BadgeColor.Danger
+    };
+
+    private async void HandleStateChanged()
+    {
+        if (_grid is not null)
+        {
+            try { await _grid.RefreshAsync(); } catch { }
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+    }
+}

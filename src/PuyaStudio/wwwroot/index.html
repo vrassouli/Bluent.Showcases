@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" data-bui-theme="light" dir="ltr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PuyaStudio — Bluent v3 IDE Showcase</title>
+    <base href="/" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230F6CBD'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Segoe UI,sans-serif' font-size='18' font-weight='700' fill='white'%3EP%3C/text%3E%3C/svg%3E" />
+    <link href="_content/Bluent.UI/bluent.ui.theme.default.min.css" rel="stylesheet" />
+    <link href="_content/Bluent.UI/bluent.ui.components.min.css" rel="stylesheet" />
+    <link href="_content/Bluent.UI.Diagrams/bluent.ui.diagrams.min.css" rel="stylesheet" />
+    <link href="css/app.css" rel="stylesheet" />
+</head>
+<body>
+    <div id="app">
+        <div class="boot-splash">
+            <div class="boot-spinner"></div>
+            <div class="boot-title">PuyaStudio</div>
+            <div class="boot-subtitle">Initializing BPMN, UI &amp; Data Connector workspace...</div>
+        </div>
+    </div>
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">&#x2715;</span>
+    </div>
+    <script>
+        (function (l) {
+            if (l.search[1] === '/') {
+                var decoded = l.search.slice(1).split('&').map(function (s) {
+                    return s.replace(/~and~/g, '&');
+                }).join('?');
+                window.history.replaceState(null, null, l.pathname.slice(0, -1) + decoded + l.hash);
+            }
+        }(window.location));
+    </script>
+    <script src="js/studio.js"></script>
+    <script src="_framework/blazor.webassembly.js"></script>
+</body>
+</html>

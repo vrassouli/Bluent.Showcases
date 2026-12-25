@@ -6,4 +6,7 @@
   <Folder Name="/src/Messenger/">
     <Project Path="src/Messenger/Bluent.Messenger.csproj" />
   </Folder>
+  <Folder Name="/src/PuyaStudio/">
+    <Project Path="src/PuyaStudio/Bluent.PuyaStudio.csproj" />
+  </Folder>
 </Solution>

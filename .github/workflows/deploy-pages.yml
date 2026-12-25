@@ -32,15 +32,20 @@ jobs:
       - name: Publish Bluent Messenger
         run: dotnet publish src/Messenger/Bluent.Messenger.csproj -c Release -o publish/messenger
 
+      - name: Publish PuyaStudio
+        run: dotnet publish src/PuyaStudio/Bluent.PuyaStudio.csproj -c Release -o publish/puyastudio
+
       - name: Assemble GitHub Pages site
         run: |
-          mkdir -p site/cashflow-studio site/messenger
+          mkdir -p site/cashflow-studio site/messenger site/puyastudio
           cp site-root/index.html site/index.html
           cp site-root/404.html site/404.html
           cp -r publish/cashflow-studio/wwwroot/. site/cashflow-studio/
           cp -r publish/messenger/wwwroot/. site/messenger/
+          cp -r publish/puyastudio/wwwroot/. site/puyastudio/
           sed -i 's|<base href="/" />|<base href="/Bluent.Showcases/cashflow-studio/" />|g' site/cashflow-studio/index.html
           sed -i 's|<base href="/" />|<base href="/Bluent.Showcases/messenger/" />|g' site/messenger/index.html
+          sed -i 's|<base href="/" />|<base href="/Bluent.Showcases/puyastudio/" />|g' site/puyastudio/index.html
           touch site/.nojekyll
 
       - name: Setup Pages

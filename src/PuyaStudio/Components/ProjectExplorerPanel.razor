@@ -1,0 +1,156 @@
+@implements IDisposable
+@inject StudioStateService StudioState
+
+<div class="ps-explorer">
+    <div style="padding: 8px 10px; border-bottom: 1px solid var(--ps-border-subtle); display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+        <div style="min-width: 0;">
+            <div style="font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                @StudioState.ProjectProperties.ProjectName
+            </div>
+            <div class="ps-mono ps-muted" style="font-size: 11px;">@StudioState.ProjectProperties.Slug</div>
+        </div>
+        <Button Size="ButtonSize.Small"
+                Appearance="ButtonAppearance.Subtle"
+                Icon="@FluentIcons.Add"
+                Tooltip="New Asset"
+                OnClick="OnNewAssetRequested" />
+    </div>
+
+    <div class="ps-explorer-list">
+        <div class="ps-explorer-section-label">Workspace Assets</div>
+        <Tree aria-label="Project Assets" ToggleSubItemsOnClick="true">
+            <TreeItem Title="Flows (.bpmn)" Icon="@FluentIcons.Folder" ExpandedIcon="@FluentIcons.FolderOpen" Expanded="true">
+                @foreach (var asset in StudioState.Assets.Where(a => a.Kind == AssetKind.Bpmn))
+                {
+                    var captured = asset;
+                    <TreeItem Title="@captured.FileName"
+                              Icon="@FluentIcons.Flow"
+                              OnClick="@(() => OnOpenAsset.InvokeAsync(captured))">
+                        <ItemTemplate>
+                            <div class="ps-row-between" style="width: 100%; padding-right: 4px;">
+                                <span class="ps-nav-row-name">@captured.FileName</span>
+                                @if (captured.IsDirty)
+                                {
+                                    <Badge Text="@captured.VersionBadge" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                }
+                            </div>
+                        </ItemTemplate>
+                    </TreeItem>
+                }
+            </TreeItem>
+
+            <TreeItem Title="User Interfaces (.uin)" Icon="@FluentIcons.Folder" ExpandedIcon="@FluentIcons.FolderOpen" Expanded="true">
+                @foreach (var asset in StudioState.Assets.Where(a => a.Kind == AssetKind.Uin))
+                {
+                    var captured = asset;
+                    <TreeItem Title="@captured.FileName"
+                              Icon="@FluentIcons.WindowDevTools"
+                              OnClick="@(() => OnOpenAsset.InvokeAsync(captured))">
+                        <ItemTemplate>
+                            <div class="ps-row-between" style="width: 100%; padding-right: 4px;">
+                                <span class="ps-nav-row-name">@captured.FileName</span>
+                                @if (captured.IsDirty)
+                                {
+                                    <Badge Text="@captured.VersionBadge" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                }
+                            </div>
+                        </ItemTemplate>
+                    </TreeItem>
+                }
+            </TreeItem>
+
+            <TreeItem Title="Data Connectors (.dcn)" Icon="@FluentIcons.Folder" ExpandedIcon="@FluentIcons.FolderOpen" Expanded="true">
+                @foreach (var asset in StudioState.Assets.Where(a => a.Kind == AssetKind.Dcn))
+                {
+                    var captured = asset;
+                    <TreeItem Title="@captured.FileName"
+                              Icon="@FluentIcons.PlugConnected"
+                              OnClick="@(() => OnOpenAsset.InvokeAsync(captured))">
+                        <ItemTemplate>
+                            <div class="ps-row-between" style="width: 100%; padding-right: 4px;">
+                                <span class="ps-nav-row-name">@captured.FileName</span>
+                                @if (captured.IsDirty)
+                                {
+                                    <Badge Text="@(captured.Lifecycle == AssetLifecycle.DraftNew ? "New" : captured.VersionBadge)"
+                                           Color="BadgeColor.Informative"
+                                           Appearance="BadgeAppearance.Tint"
+                                           Size="BadgeSize.ExtraSmall" />
+                                }
+                            </div>
+                        </ItemTemplate>
+                    </TreeItem>
+                }
+            </TreeItem>
+        </Tree>
+
+        <div class="ps-explorer-section-label" style="margin-top: 10px;">Project Configuration</div>
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("overview"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.Home" />
+                <span class="ps-nav-row-name">Project Overview</span>
+            </span>
+            @if (StudioState.PendingCount > 0)
+            {
+                <Badge Text="@StudioState.PendingCount.ToString()" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+            }
+        </button>
+
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("api-integrations"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.CloudFlow" />
+                <span class="ps-nav-row-name">API Integrations</span>
+            </span>
+            @if (StudioState.ApiIntegrations.Any(a => a.HasPendingUpgrade))
+            {
+                <Badge Text="2.5.0" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+            }
+        </button>
+
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("runners"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.Server" />
+                <span class="ps-nav-row-name">Runners</span>
+            </span>
+            <Badge Text="@($"{StudioState.OnlineRunnerCount}/{StudioState.Runners.Count}")" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+        </button>
+
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-discovery"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.Globe" />
+                <span class="ps-nav-row-name">Discovery Catalog</span>
+            </span>
+        </button>
+
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-policies"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.ShieldLock" />
+                <span class="ps-nav-row-name">Access Policies</span>
+            </span>
+        </button>
+
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-properties"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.Settings" />
+                <span class="ps-nav-row-name">Project Properties</span>
+            </span>
+        </button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback<StudioAsset> OnOpenAsset { get; set; }
+    [Parameter] public EventCallback<string> OnOpenSystemView { get; set; }
+    [Parameter] public EventCallback OnNewAssetRequested { get; set; }
+
+    protected override void OnInitialized()
+    {
+        StudioState.StateChanged += HandleStateChanged;
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+    }
+}
