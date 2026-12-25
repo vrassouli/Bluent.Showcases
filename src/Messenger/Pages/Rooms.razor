@@ -397,7 +397,7 @@
                     <div class="bm-item-badges">
                         @if (room.IsJoined)
                         {
-                            <Badge Text="@L.T("Rooms.Joined")" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" />
+                            <Badge Text="@L.Pick("Joined", "عضو")" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" />
                         }
                         <Badge Text="@room.LanguageBadge" Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle" />
                     </div>
