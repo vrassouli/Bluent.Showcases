@@ -25,7 +25,7 @@ else if (StudioState.CurrentSection != StudioAppSection.Workspace)
                     <span>PuyaStudio Studio</span>
                 </button>
                 <span class="ps-topbar-sep" aria-hidden="true">|</span>
-                <Breadcrumb>
+                <Breadcrumb Size="BreadcrumbSize.Small">
                     <BreadcrumbItem Title="@(StudioState.CurrentSection == StudioAppSection.Runners ? "Runners" : "Projects")" />
                 </Breadcrumb>
             </div>
@@ -133,7 +133,7 @@ else
                         <span>PuyaStudio Studio</span>
                     </button>
                     <span class="ps-topbar-sep" aria-hidden="true">|</span>
-                    <Breadcrumb>
+                    <Breadcrumb Size="BreadcrumbSize.Small">
                         <BreadcrumbItem Title="Projects"
                                         Href="#projects"
                                         onclick="@EventCallback.Factory.Create(this, GoToProjectsHome)" />
