@@ -34,7 +34,7 @@
                 <div class="ps-card">
                     <div class="ps-kpi-label">BPMN Flows (.bpmn)</div>
                     <div class="ps-kpi-value">@StudioState.Assets.Count(a => a.Kind == AssetKind.Bpmn)</div>
-                    <div class="ps-kpi-sub">@StudioState.Assets.Count(a => a.Kind == AssetKind.Bpmn && a.IsDirty) draft change(s)</div>
+                    <div class="ps-kpi-sub">@StudioState.Assets.Count(a => a.Kind == AssetKind.Bpmn && a.IsDraft) draft asset(s)</div>
                 </div>
                 <div class="ps-card">
                     <div class="ps-kpi-label">User Interfaces (.uin)</div>

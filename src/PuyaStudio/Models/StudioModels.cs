@@ -66,7 +66,8 @@ public sealed class StudioAsset
     public string PublishedXmlContent { get; set; } = string.Empty;
 
     public string FileName => $"{Name}{Extension}";
-    public bool IsDirty => Lifecycle != AssetLifecycle.Published;
+    // Publication lifecycle is separate from unsaved editor changes tracked by CommandManager.
+    public bool IsDraft => Lifecycle != AssetLifecycle.Published;
     public string VersionBadge => DraftVersion is not null ? $"{Version} → {DraftVersion}" : Version;
 }
 

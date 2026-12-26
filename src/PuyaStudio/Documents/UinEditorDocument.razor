@@ -25,7 +25,7 @@
         </div>
 
         <div class="ps-row-gap" style="gap: 8px;">
-            @if (_asset?.IsDirty == true)
+            @if (_asset?.IsDraft == true)
             {
                 <Badge Text="@($"Draft ({_asset.VersionBadge})")"
                        Color="BadgeColor.Warning"
@@ -43,7 +43,7 @@
                     Appearance="ButtonAppearance.Primary"
                     Icon="@FluentIcons.CloudArrowUp"
                     Text="Publish"
-                    disabled="@(_asset?.IsDirty != true)"
+                    disabled="@(_asset?.IsDraft != true)"
                     OnClick="PublishCurrent" />
         </div>
     </div>
@@ -57,7 +57,8 @@
             </div>
             <textarea class="ps-xml-editor"
                       spellcheck="false"
-                      @bind="_xmlBuffer"
+                      value="@_xmlBuffer"
+                      @oninput="HandleXmlInput"
                       aria-label="UIN XML Source Editor"></textarea>
         </div>
     }
@@ -147,13 +148,14 @@
     public string Title => _asset?.FileName ?? "PurchaseRequest.uin";
     public IconDefinition Icon => FluentIcons.WindowDevTools;
     public List<DocumentToolbarItem> Items { get; } = [];
-    public bool HasChanges => _asset?.IsDirty == true;
+    public bool HasChanges => CommandManager?.HasChanges == true;
 
     protected override void OnInitialized()
     {
         _asset = StudioState.GetAsset(AssetId) ?? StudioState.Assets.FirstOrDefault(a => a.Kind == AssetKind.Uin);
         _xmlBuffer = _asset?.XmlContent ?? string.Empty;
         StudioState.StateChanged += HandleStateChanged;
+        CommandManager.CommandExecuted += HandleCommandManagerChanged;
     }
 
     public void OnActivated()
@@ -163,6 +165,15 @@
 
     public void OnDeactivated() { }
 
+    private void HandleXmlInput(ChangeEventArgs args)
+    {
+        var nextValue = args.Value?.ToString() ?? string.Empty;
+        if (string.Equals(nextValue, _xmlBuffer, StringComparison.Ordinal)) return;
+
+        CommandManager.Do(new TextBufferChangeCommand(_xmlBuffer, nextValue, value => _xmlBuffer = value));
+    }
+
+    private void HandleCommandManagerChanged(object? sender, EventArgs args) => _ = InvokeAsync(StateHasChanged);
     private void ValidateXml()
     {
         var valid = _xmlBuffer.Contains("<Page", StringComparison.Ordinal) && _xmlBuffer.Contains("</Page>", StringComparison.Ordinal);
@@ -211,5 +222,6 @@
     public void Dispose()
     {
         StudioState.StateChanged -= HandleStateChanged;
+        CommandManager.CommandExecuted -= HandleCommandManagerChanged;
     }
 }

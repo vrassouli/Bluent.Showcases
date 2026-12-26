@@ -29,7 +29,7 @@
                         <ItemTemplate>
                             <div class="ps-row-between" style="width: 100%; padding-right: 4px;">
                                 <span class="ps-nav-row-name">@captured.FileName</span>
-                                @if (captured.IsDirty)
+                                @if (captured.IsDraft)
                                 {
                                     <Badge Text="@captured.VersionBadge" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
                                 }
@@ -49,7 +49,7 @@
                         <ItemTemplate>
                             <div class="ps-row-between" style="width: 100%; padding-right: 4px;">
                                 <span class="ps-nav-row-name">@captured.FileName</span>
-                                @if (captured.IsDirty)
+                                @if (captured.IsDraft)
                                 {
                                     <Badge Text="@captured.VersionBadge" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
                                 }
@@ -69,7 +69,7 @@
                         <ItemTemplate>
                             <div class="ps-row-between" style="width: 100%; padding-right: 4px;">
                                 <span class="ps-nav-row-name">@captured.FileName</span>
-                                @if (captured.IsDirty)
+                                @if (captured.IsDraft)
                                 {
                                     <Badge Text="@(captured.Lifecycle == AssetLifecycle.DraftNew ? "New" : captured.VersionBadge)"
                                            Color="BadgeColor.Informative"

@@ -32,8 +32,8 @@ public sealed class StudioStateService
         SelectedInspectorObject = ProjectProperties;
     }
 
-    public IEnumerable<StudioAsset> PendingAssets => Assets.Where(a => a.IsDirty);
-    public int PendingCount => Assets.Count(a => a.IsDirty);
+    public IEnumerable<StudioAsset> PendingAssets => Assets.Where(a => a.IsDraft);
+    public int PendingCount => Assets.Count(a => a.IsDraft);
     public int OnlineRunnerCount => Runners.Count(r => r.Status is RunnerStatus.Online or RunnerStatus.Busy);
 
     public StudioAsset? GetAsset(string id) => Assets.FirstOrDefault(a => a.Id == id);

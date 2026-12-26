@@ -36,7 +36,7 @@
         </div>
 
         <div class="ps-row-gap" style="gap: 8px;">
-            @if (_asset?.IsDirty == true)
+            @if (_asset?.IsDraft == true)
             {
                 <Badge Text="@($"Draft ({_asset.VersionBadge})")"
                        Color="BadgeColor.Warning"
@@ -62,7 +62,7 @@
                     Appearance="ButtonAppearance.Primary"
                     Icon="@FluentIcons.CloudArrowUp"
                     Text="Publish"
-                    disabled="@(_asset?.IsDirty != true)"
+                    disabled="@(_asset?.IsDraft != true)"
                     OnClick="PublishCurrent" />
         </div>
     </div>
@@ -172,7 +172,8 @@
             </div>
             <textarea class="ps-xml-editor"
                       spellcheck="false"
-                      @bind="_xmlBuffer"
+                      value="@_xmlBuffer"
+                      @oninput="HandleXmlInput"
                       aria-label="BPMN XML Source Editor"></textarea>
         </div>
     }
@@ -207,13 +208,14 @@
     public string Title => _asset?.FileName ?? "Flow.bpmn";
     public IconDefinition Icon => FluentIcons.Flow;
     public List<DocumentToolbarItem> Items { get; } = [];
-    public bool HasChanges => CommandManager?.HasChanges == true || (_asset?.IsDirty == true);
+    public bool HasChanges => CommandManager?.HasChanges == true;
 
     protected override void OnInitialized()
     {
         _asset = StudioState.GetAsset(AssetId) ?? StudioState.Assets.FirstOrDefault(a => a.Kind == AssetKind.Bpmn);
         _xmlBuffer = _asset?.XmlContent ?? string.Empty;
         StudioState.StateChanged += HandleStateChanged;
+        CommandManager.CommandExecuted += HandleCommandManagerChanged;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -344,20 +346,32 @@
         return Task.CompletedTask;
     }
 
+    private void HandleXmlInput(ChangeEventArgs args)
+    {
+        var nextValue = args.Value?.ToString() ?? string.Empty;
+        if (string.Equals(nextValue, _xmlBuffer, StringComparison.Ordinal)) return;
+
+        CommandManager.Do(new TextBufferChangeCommand(_xmlBuffer, nextValue, value => _xmlBuffer = value));
+    }
+
+    private void HandleCommandManagerChanged(object? sender, EventArgs args) => _ = InvokeAsync(StateHasChanged);
     private void SaveCurrent()
     {
-        CommandManager?.SetSavePoint();
-        if (_mode == "XML") SaveXmlBuffer();
-        else
+        if (_mode == "XML")
         {
-            StudioState.AddConsoleLog("BPMN", "INFO", $"Saved draft changes in '{Title}'.");
-            ToastService.ShowSuccess("Draft Saved", $"Saved '{Title}'.");
+            SaveXmlBuffer();
+            return;
         }
+
+        CommandManager?.SetSavePoint();
+        StudioState.AddConsoleLog("BPMN", "INFO", $"Saved draft changes in '{Title}'.");
+        ToastService.ShowSuccess("Draft Saved", $"Saved '{Title}'.");
     }
 
     private void SaveXmlBuffer()
     {
         if (_asset is null) return;
+        CommandManager?.SetSavePoint();
         StudioState.UpdateAssetXml(_asset.Id, _xmlBuffer);
         ToastService.ShowSuccess("XML Updated", $"Saved draft XML for {_asset.FileName}.");
     }
@@ -383,5 +397,9 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    public void Dispose() => StudioState.StateChanged -= HandleStateChanged;
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+        CommandManager.CommandExecuted -= HandleCommandManagerChanged;
+    }
 }
