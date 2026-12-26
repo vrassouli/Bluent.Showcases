@@ -108,6 +108,7 @@ html, body {
 /* Global Top Bar */
 .ps-topbar {
     height: 44px;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
