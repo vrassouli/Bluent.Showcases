@@ -50,8 +50,12 @@ else
                         <span>PuyaStudio</span>
                     </div>
                     <Breadcrumb>
-                        <BreadcrumbItem Title="Projects" OnClick="@(() => OpenSystemView("overview"))" />
-                        <BreadcrumbItem Title="@StudioState.ProjectProperties.ProjectName" OnClick="@(() => OpenSystemView("overview"))" />
+                        <BreadcrumbItem Title="Projects"
+                                        Href="#overview"
+                                        onclick="@EventCallback.Factory.Create(this, () => OpenSystemView("overview"))" />
+                        <BreadcrumbItem Title="@StudioState.ProjectProperties.ProjectName"
+                                        Href="@(_activeTab?.Document is not null ? "#overview" : null)"
+                                        onclick="@EventCallback.Factory.Create(this, () => OpenSystemView("overview"))" />
                         @if (_activeTab?.Document is not null)
                         {
                             <BreadcrumbItem Title="@_activeTab.Document.Title" />
