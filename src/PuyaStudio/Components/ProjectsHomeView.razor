@@ -1,0 +1,254 @@
+@implements IDisposable
+@inject StudioStateService StudioState
+@inject IDialogService DialogService
+@inject IToastService ToastService
+
+@if (StudioState.Projects.Count == 0 || _previewEmptyState)
+{
+    <div class="ps-home-empty">
+        <div class="ps-home-empty-card">
+            <div class="ps-home-empty-icon" aria-hidden="true">
+                <Icon Value="@FluentIcons.Flow" />
+            </div>
+            <h2 class="ps-home-empty-title">Create your first project</h2>
+            <p class="ps-home-empty-desc">
+                Projects organize your BPMN flows, user interfaces, and data connectors in one development workspace.
+            </p>
+            <div class="ps-row-gap" style="justify-content: center;">
+                <Button Text="Create Project"
+                        Icon="@FluentIcons.Add"
+                        Appearance="ButtonAppearance.Primary"
+                        OnClick="OpenCreateProjectDialog" />
+                @if (_previewEmptyState && StudioState.Projects.Count > 0)
+                {
+                    <Button Text="Back to Projects"
+                            Appearance="ButtonAppearance.Subtle"
+                            OnClick="@(() => _previewEmptyState = false)" />
+                }
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="ps-home-container">
+        <div class="ps-home-header">
+            <div>
+                <h1 class="ps-home-title">Projects</h1>
+                <p class="ps-home-subtitle">Manage your projects and open your development workspaces.</p>
+            </div>
+            <div class="ps-row-gap">
+                <Button Text="Empty State"
+                        Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Subtle"
+                        Tooltip="Preview Projects Home empty state"
+                        OnClick="@(() => _previewEmptyState = true)" />
+                <Button Text="New Project"
+                        Icon="@FluentIcons.Add"
+                        Appearance="ButtonAppearance.Primary"
+                        OnClick="OpenCreateProjectDialog" />
+            </div>
+        </div>
+
+        <div class="ps-home-controls">
+            <TabList SelectedValue="@_filterTab" SelectedValueChanged="OnFilterTabChanged">
+                <Tab Value="all" Text="All Projects" />
+                <Tab Value="recent" Text="Recently Opened" />
+                <Tab Value="starred" Text="Starred" />
+            </TabList>
+
+            <div class="ps-row-gap">
+                <TextField @bind-Value="_searchText"
+                           Placeholder="Filter projects..."
+                           Style="width: 220px;" />
+                <SelectField @bind-Value="_sortBy" Style="width: 170px;">
+                    <option value="modified">Sort: Last Modified</option>
+                    <option value="name">Sort: Name (A–Z)</option>
+                    <option value="members">Sort: Members</option>
+                </SelectField>
+                <SegmentedSwitch Options="@_viewModes" @bind-Value="_viewMode" AriaLabel="Projects view mode" />
+            </div>
+        </div>
+
+        @{
+            var items = FilteredProjects.ToList();
+        }
+
+        @if (items.Count == 0)
+        {
+            <div class="ps-card" style="text-align: center; padding: 36px 20px;">
+                <div style="font-weight: 600; margin-bottom: 6px;">No matching projects</div>
+                <div class="ps-muted" style="font-size: 13px; margin-bottom: 14px;">Try adjusting your filter or create a new project.</div>
+                <Button Text="Clear Filters" Appearance="ButtonAppearance.Subtle" OnClick="ClearFilters" />
+            </div>
+        }
+        else if (_viewMode == "List")
+        {
+            <div class="ps-projects-table-wrap">
+                <table class="ps-projects-table">
+                    <thead>
+                        <tr>
+                            <th>Project</th>
+                            <th>Description</th>
+                            <th>Owner</th>
+                            <th>Last Modified</th>
+                            <th>Members</th>
+                            <th style="text-align: right;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var project in items)
+                        {
+                            var captured = project;
+                            <tr @ondblclick="@(() => OnOpenProject.InvokeAsync(captured))">
+                                <td>
+                                    <div class="ps-project-cell">
+                                        <Icon Value="@FluentIcons.Folder" Class="ps-project-icon" />
+                                        <div>
+                                            <div class="ps-project-name">
+                                                @captured.Name
+                                                @if (captured.IsStarred)
+                                                {
+                                                    <span class="ps-star-indicator" title="Starred">★</span>
+                                                }
+                                            </div>
+                                            <div class="ps-mono ps-muted" style="font-size: 11.5px;">@captured.Slug</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="ps-muted">@captured.Description</td>
+                                <td style="white-space: nowrap;">@captured.Owner</td>
+                                <td class="ps-muted" style="white-space: nowrap;">@captured.LastModified</td>
+                                <td>@captured.Members</td>
+                                <td style="text-align: right; white-space: nowrap;">
+                                    <div class="ps-row-gap" style="justify-content: flex-end; gap: 4px;">
+                                        <Button Size="ButtonSize.Small"
+                                                Appearance="ButtonAppearance.Outline"
+                                                Text="Open"
+                                                OnClick="@(() => OnOpenProject.InvokeAsync(captured))" />
+                                        <Button Size="ButtonSize.Small"
+                                                Appearance="ButtonAppearance.Subtle"
+                                                Icon="@(captured.IsStarred ? FluentIcons.Star : FluentIcons.StarAdd)"
+                                                Tooltip="@(captured.IsStarred ? "Unstar project" : "Star project")"
+                                                OnClick="@(() => StudioState.ToggleProjectStar(captured.Id))" />
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="ps-projects-grid">
+                @foreach (var project in items)
+                {
+                    var captured = project;
+                    <div class="ps-card ps-project-card" @ondblclick="@(() => OnOpenProject.InvokeAsync(captured))">
+                        <div class="ps-row-between" style="margin-bottom: 8px;">
+                            <div class="ps-project-cell">
+                                <Icon Value="@FluentIcons.Folder" Class="ps-project-icon" />
+                                <div>
+                                    <div class="ps-project-name">@captured.Name</div>
+                                    <div class="ps-mono ps-muted" style="font-size: 11.5px;">@captured.Slug</div>
+                                </div>
+                            </div>
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Subtle"
+                                    Icon="@(captured.IsStarred ? FluentIcons.Star : FluentIcons.StarAdd)"
+                                    Tooltip="@(captured.IsStarred ? "Unstar" : "Star")"
+                                    OnClick="@(() => StudioState.ToggleProjectStar(captured.Id))" />
+                        </div>
+                        <p class="ps-muted" style="font-size: 12.5px; margin: 0 0 14px; line-height: 1.45; flex: 1;">
+                            @captured.Description
+                        </p>
+                        <div class="ps-row-between" style="padding-top: 10px; border-top: 1px solid var(--ps-border-subtle); font-size: 12px;">
+                            <span class="ps-muted">@captured.Owner · @captured.LastModified · @captured.Members members</span>
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Outline"
+                                    Text="Open"
+                                    OnClick="@(() => OnOpenProject.InvokeAsync(captured))" />
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public EventCallback<StudioProjectModel> OnOpenProject { get; set; }
+
+    private static readonly string[] _viewModes = ["List", "Grid"];
+    private string _filterTab = "all";
+    private string _searchText = string.Empty;
+    private string _sortBy = "modified";
+    private string _viewMode = "List";
+    private bool _previewEmptyState;
+
+    private IEnumerable<StudioProjectModel> FilteredProjects
+    {
+        get
+        {
+            IEnumerable<StudioProjectModel> query = StudioState.Projects;
+
+            if (_filterTab == "recent")
+                query = query.Where(p => p.RecentlyOpened);
+            else if (_filterTab == "starred")
+                query = query.Where(p => p.IsStarred);
+
+            if (!string.IsNullOrWhiteSpace(_searchText))
+            {
+                var term = _searchText.Trim();
+                query = query.Where(p =>
+                    p.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    p.Slug.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    p.Description.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    p.Owner.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return _sortBy switch
+            {
+                "name" => query.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
+                "members" => query.OrderByDescending(p => p.Members),
+                _ => query
+            };
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        StudioState.StateChanged += HandleStateChanged;
+    }
+
+    private void OnFilterTabChanged(string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            _filterTab = value;
+    }
+
+    private void ClearFilters()
+    {
+        _filterTab = "all";
+        _searchText = string.Empty;
+    }
+
+    private async Task OpenCreateProjectDialog()
+    {
+        var result = await DialogService.ShowAsync<CreateProjectDialog>("Create Project");
+        if (result is StudioProjectModel created)
+        {
+            _previewEmptyState = false;
+            ToastService.ShowSuccess("Project Created", $"Created workspace '{created.Name}'.");
+            await OnOpenProject.InvokeAsync(created);
+        }
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+    }
+}

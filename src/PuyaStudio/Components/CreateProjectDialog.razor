@@ -1,0 +1,47 @@
+@inject StudioStateService StudioState
+
+<div style="display: flex; flex-direction: column; gap: 14px; min-width: 420px; padding-top: 4px;">
+    <div>
+        <Label Text="Project Name" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_name" Placeholder="e.g. Inventory Replenishment" />
+    </div>
+
+    <div>
+        <Label Text="Description (optional)" />
+        <TextField @bind-Value="_description"
+                   Rows="3"
+                   Placeholder="Briefly describe the workflows, UIs, and connectors in this project..." />
+    </div>
+
+    <div class="ps-card" style="padding: 10px 12px; background: var(--ps-surface-subtle);">
+        <div class="ps-row-between">
+            <span class="ps-muted" style="font-size: 12.5px;">Project Owner</span>
+            <div class="ps-row-gap" style="gap: 6px;">
+                <Avatar Name="A. Rahimi" Size="AvatarSize.Size24" />
+                <span style="font-size: 12.5px; font-weight: 500;">A. Rahimi (You)</span>
+            </div>
+        </div>
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px; border-top: 1px solid var(--ps-border-subtle);">
+        <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
+        <Button Text="Create Project"
+                Appearance="ButtonAppearance.Primary"
+                disabled="@string.IsNullOrWhiteSpace(_name)"
+                OnClick="Create" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+
+    private string _name = string.Empty;
+    private string _description = string.Empty;
+
+    private void Create()
+    {
+        if (string.IsNullOrWhiteSpace(_name)) return;
+        var project = StudioState.CreateProject(_name, _description);
+        Dialog?.Close(project);
+    }
+}

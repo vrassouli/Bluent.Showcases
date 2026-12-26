@@ -7,22 +7,46 @@
 @inject IToastService ToastService
 
 <div class="ps-doc-root">
-    <div class="ps-doc-header">
-        <div class="ps-doc-header-left">
-            <Icon Value="@FluentIcons.PlugConnected" />
-            <div>
-                <h2 class="ps-doc-title">@(_asset?.FileName ?? "SupplierApi.dcn")</h2>
-                <div class="ps-doc-subtitle">Data Connector Designer · <span class="ps-mono">GET /v1/suppliers/{supplierId}</span></div>
-            </div>
-            @if (_asset?.IsDirty == true)
-            {
-                <Badge Text="@(_asset.Lifecycle == AssetLifecycle.DraftNew ? "Draft New" : _asset.VersionBadge)" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-            }
+    <div class="ps-doc-toolbar">
+        <div class="ps-row-gap" style="gap: 6px;">
+            <SegmentedSwitch Options="@_modes" @bind-Value="_mode" AriaLabel="Connector view mode" />
+            <Toolbar>
+                <SaveToolbarButton CommandManager="@CommandManager"
+                                   Text="Save Draft"
+                                   Tooltip="Save Data Connector draft"
+                                   OnSave="SaveCurrent" />
+                <UndoToolbarButton CommandManager="@CommandManager" />
+                <RedoToolbarButton CommandManager="@CommandManager" />
+                <ToolbarDivider />
+                <ToolbarButton Icon="@FluentIcons.Play"
+                               Text="Test Request"
+                               OnClick="RunTestRequest" />
+                @if (_mode == "Designer")
+                {
+                    <ToolbarButton Icon="@FluentIcons.ArrowFit"
+                                   Text="Fit"
+                                   OnClick="FitToViewportAsync" />
+                }
+            </Toolbar>
         </div>
 
-        <div class="ps-row-gap">
-            <SegmentedSwitch Options="@_modes" @bind-Value="_mode" AriaLabel="Connector view mode" />
-            <Button Size="ButtonSize.Small" Icon="@FluentIcons.Play" Text="Test Request" OnClick="RunTestRequest" />
+        <div class="ps-row-gap" style="gap: 8px;">
+            <Badge Text="REST" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+            @if (_asset?.IsDirty == true)
+            {
+                <Badge Text="@(_asset.Lifecycle == AssetLifecycle.DraftNew ? "Draft · New" : _asset.VersionBadge)"
+                       Color="BadgeColor.Warning"
+                       Appearance="BadgeAppearance.Tint"
+                       Size="BadgeSize.Small" />
+            }
+            @if (_mode == "Designer")
+            {
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Subtle"
+                        Icon="@FluentIcons.Options"
+                        Text="@(_showInspector ? "Hide Properties" : "Properties")"
+                        OnClick="@(() => _showInspector = !_showInspector)" />
+            }
             <Button Size="ButtonSize.Small"
                     Appearance="ButtonAppearance.Primary"
                     Icon="@FluentIcons.CloudArrowUp"
@@ -34,74 +58,99 @@
 
     @if (_mode == "Designer")
     {
-        <div class="ps-doc-body" style="display: flex; flex-direction: column; gap: 14px;">
-            <div class="ps-card" style="padding: 0; overflow: hidden; height: 290px; display: flex; flex-direction: column;">
-                <div style="padding: 8px 12px; border-bottom: 1px solid var(--ps-border-subtle); display: flex; align-items: center; justify-content: space-between;">
-                    <strong style="font-size: 12.5px;">Connector Pipeline Topology (Click any block to inspect in PropertyEditor)</strong>
-                    <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" Icon="@FluentIcons.ArrowFit" Text="Fit" OnClick="FitToViewportAsync" />
-                </div>
-                <Diagram @ref="_diagram"
-                         Class="flex-fill"
-                         Style="height: 245px; width: 100%;"
-                         aria-label="Data Connector Mapping Diagram"
-                         CommandManager="@CommandManager"
-                         OnSelectionChanged="OnSelectionChanged"
-                         Selection="Bluent.Core.SelectionMode.Single"
-                         AllowDrag="true"
-                         AllowPan="true"
-                         AllowScale="true">
-                    <Defs>
-                        <pattern id="dcn-grid-dots" patternUnits="userSpaceOnUse" width="16" height="16">
-                            <circle cx="1.5" cy="1.5" r="0.8" fill="var(--colorNeutralStroke2, #c8d0dc)" />
-                        </pattern>
-                    </Defs>
-                    <ChildContent>
-                        <rect width="100%" height="100%" fill="url(#dcn-grid-dots)" />
-                    </ChildContent>
-                </Diagram>
-            </div>
-
-            <div class="ps-two-col">
-                <div class="ps-card">
-                    <div class="ps-card-title">
-                        <span>Field Mapping</span>
-                        <Badge Text="JSONPath → Entity" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+        <div class="ps-doc-split">
+            <div class="ps-doc-body" style="display: flex; flex-direction: column; gap: 14px; flex: 1; min-width: 0;">
+                <div class="ps-card" style="padding: 0; overflow: hidden; height: 270px; display: flex; flex-direction: column; flex-shrink: 0;">
+                    <div style="padding: 8px 12px; border-bottom: 1px solid var(--ps-border-subtle); display: flex; align-items: center; justify-content: space-between;">
+                        <div>
+                            <strong style="font-size: 12.5px;">@(_asset?.FileName ?? "SupplierApi.dcn")</strong>
+                            <span class="ps-mono ps-muted" style="font-size: 11.5px; margin-left: 8px;">GET /v1/suppliers/{supplierId}</span>
+                        </div>
+                        <span class="ps-muted" style="font-size: 11.5px;">Click any block to inspect field &amp; operation properties</span>
                     </div>
-                    <div class="ps-diff-row">
-                        <span class="ps-mono">$.id</span>
-                        <span class="ps-muted">→</span>
-                        <strong>SupplierId (string)</strong>
-                    </div>
-                    <div class="ps-diff-row">
-                        <span class="ps-mono">$.legalName</span>
-                        <span class="ps-muted">→</span>
-                        <strong>LegalName (string)</strong>
-                    </div>
-                    <div class="ps-diff-row">
-                        <span class="ps-mono">$.riskScore</span>
-                        <span class="ps-muted">→</span>
-                        <strong>RiskScore (decimal)</strong>
-                    </div>
-                    <div class="ps-diff-row" style="margin-bottom: 0;">
-                        <span class="ps-mono">$.tier</span>
-                        <span class="ps-muted">→</span>
-                        <strong>ComplianceTier (enum)</strong>
-                    </div>
+                    <Diagram @ref="_diagram"
+                             Class="flex-fill"
+                             Style="height: 225px; width: 100%;"
+                             aria-label="Data Connector Mapping Diagram"
+                             CommandManager="@CommandManager"
+                             OnSelectionChanged="OnSelectionChanged"
+                             Selection="Bluent.Core.SelectionMode.Single"
+                             AllowDrag="true"
+                             AllowPan="true"
+                             AllowScale="true">
+                        <Defs>
+                            <pattern id="dcn-grid-dots" patternUnits="userSpaceOnUse" width="16" height="16">
+                                <circle cx="1.5" cy="1.5" r="0.8" fill="var(--colorNeutralStroke2, #c8d0dc)" />
+                            </pattern>
+                        </Defs>
+                        <ChildContent>
+                            <rect width="100%" height="100%" fill="url(#dcn-grid-dots)" />
+                        </ChildContent>
+                    </Diagram>
                 </div>
 
-                <div class="ps-card">
-                    <div class="ps-card-title">
-                        <span>Live Endpoint Test Sandbox</span>
-                        <Badge Text="@_testStatus" Color="@(_testRan ? BadgeColor.Success : BadgeColor.Subtle)" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                <div class="ps-two-col">
+                    <div class="ps-card">
+                        <div class="ps-card-title">
+                            <span>Field Mapping</span>
+                            <Badge Text="JSONPath → Entity" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        </div>
+                        <div class="ps-diff-row">
+                            <span class="ps-mono">$.id</span>
+                            <span class="ps-muted">→</span>
+                            <strong>SupplierId (string)</strong>
+                        </div>
+                        <div class="ps-diff-row">
+                            <span class="ps-mono">$.legalName</span>
+                            <span class="ps-muted">→</span>
+                            <strong>LegalName (string)</strong>
+                        </div>
+                        <div class="ps-diff-row">
+                            <span class="ps-mono">$.riskScore</span>
+                            <span class="ps-muted">→</span>
+                            <strong>RiskScore (decimal)</strong>
+                        </div>
+                        <div class="ps-diff-row" style="margin-bottom: 0;">
+                            <span class="ps-mono">$.tier</span>
+                            <span class="ps-muted">→</span>
+                            <strong>ComplianceTier (enum)</strong>
+                        </div>
                     </div>
-                    <div class="ps-row-gap" style="margin-bottom: 10px;">
-                        <span class="ps-method-pill ps-method-get">GET</span>
-                        <TextField @bind-Value="_testSupplierId" Placeholder="supplierId" Style="flex: 1;" />
-                        <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Primary" Text="Send" OnClick="RunTestRequest" />
+
+                    <div class="ps-card">
+                        <div class="ps-card-title">
+                            <span>Live Endpoint Test Sandbox</span>
+                            <Badge Text="@_testStatus" Color="@(_testRan ? BadgeColor.Success : BadgeColor.Subtle)" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        </div>
+                        <div class="ps-row-gap" style="margin-bottom: 10px;">
+                            <span class="ps-method-pill ps-method-get">GET</span>
+                            <TextField @bind-Value="_testSupplierId" Placeholder="supplierId" Style="flex: 1;" />
+                            <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Primary" Text="Send" OnClick="RunTestRequest" />
+                        </div>
+                        <pre class="ps-mono" style="margin: 0; padding: 10px; border-radius: 6px; background: var(--ps-code-bg); font-size: 11.5px; overflow-x: auto;">@_testResponseJson</pre>
                     </div>
-                    <pre class="ps-mono" style="margin: 0; padding: 10px; border-radius: 6px; background: var(--ps-code-bg); font-size: 11.5px; overflow-x: auto;">@_testResponseJson</pre>
                 </div>
             </div>
+
+            @if (_showInspector)
+            {
+                <aside class="ps-doc-inspector" aria-label="Connector Field Properties">
+                    <div class="ps-doc-inspector-header">
+                        <div>
+                            <div style="font-size: 12.5px; font-weight: 600;">Field Properties</div>
+                            <div class="ps-mono ps-muted" style="font-size: 11px;">@(_selectedOperation?.OperationId ?? "GetSupplierById")</div>
+                        </div>
+                        <Badge Text="Response" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                    </div>
+                    <div class="ps-doc-inspector-body">
+                        <PropertyEditor Object="@((object?)_selectedOperation ?? StudioState.ProjectProperties)"
+                                        Categorize="true"
+                                        LabelWidth="112"
+                                        CommandManager="@CommandManager"
+                                        PropertyUpdated="HandleOperationPropertyUpdated" />
+                    </div>
+                </aside>
+            }
         </div>
     }
     else
@@ -134,12 +183,14 @@
 
     private static readonly string[] _modes = ["Designer", "XML"];
     private string _mode = "Designer";
+    private bool _showInspector = true;
     private StudioAsset? _asset;
     private string _xmlBuffer = string.Empty;
 
     private Diagram? _diagram;
     private bool _seeded;
     private readonly Dictionary<RectangleNode, DcnFieldInspectorModel> _nodeMap = new();
+    private DcnFieldInspectorModel? _selectedOperation;
 
     private string _testSupplierId = "SUP-1042";
     private bool _testRan;
@@ -178,14 +229,7 @@
         }
     }
 
-    public void OnActivated()
-    {
-        StudioState.SetActiveAsset(_asset?.Id);
-        var first = _nodeMap.Values.FirstOrDefault();
-        if (first is not null)
-            StudioState.SelectInspector(first, first.Name, $"{_asset?.FileName} · {first.OperationId}", CommandManager);
-    }
-
+    public void OnActivated() => StudioState.SetActiveAsset(_asset?.Id);
     public void OnDeactivated() { }
 
     private void SeedPipeline()
@@ -205,25 +249,10 @@
         {
             var rect = new RectangleNode
             {
-                X = s.X,
-                Y = 70,
-                Width = 220,
-                Height = 76,
-                Raduis = 10,
-                Fill = "var(--colorNeutralBackground1)",
-                Stroke = s.Color,
-                StrokeWidth = 2.5,
-                Text = s.Name
+                X = s.X, Y = 70, Width = 220, Height = 76, Raduis = 10,
+                Fill = "var(--colorNeutralBackground1)", Stroke = s.Color, StrokeWidth = 2.5, Text = s.Name
             };
-
-            var model = new DcnFieldInspectorModel
-            {
-                OperationId = s.OpId,
-                Name = s.Name,
-                HttpMethod = s.Method,
-                PathTemplate = s.Path
-            };
-
+            var model = new DcnFieldInspectorModel { OperationId = s.OpId, Name = s.Name, HttpMethod = s.Method, PathTemplate = s.Path };
             _nodeMap[rect] = model;
             nodes.Add(rect);
             _diagram.AddDiagramElement(rect);
@@ -231,7 +260,7 @@
 
         Connect(nodes[0], nodes[1]);
         Connect(nodes[1], nodes[2]);
-        StudioState.SelectInspector(_nodeMap[nodes[1]], _nodeMap[nodes[1]].Name, $"{_asset?.FileName} · GetSupplierById", CommandManager);
+        _selectedOperation = _nodeMap[nodes[1]];
     }
 
     private void Connect(RectangleNode src, RectangleNode dst)
@@ -247,11 +276,18 @@
 
     private Task OnSelectionChanged(IEnumerable<IDrawingShape> shapes)
     {
-        var first = shapes.FirstOrDefault();
-        if (first is RectangleNode rect && _nodeMap.TryGetValue(rect, out var model))
+        if (shapes.FirstOrDefault() is RectangleNode rect && _nodeMap.TryGetValue(rect, out var model))
         {
-            StudioState.SelectInspector(model, model.Name, $"{_asset?.FileName} · {model.OperationId}", CommandManager);
+            _selectedOperation = model;
+            StateHasChanged();
         }
+        return Task.CompletedTask;
+    }
+
+    private Task HandleOperationPropertyUpdated()
+    {
+        StudioState.AddConsoleLog("DCN", "INFO", $"Updated property on '{_selectedOperation?.OperationId ?? Title}'.");
+        StudioState.NotifyChanged();
         return Task.CompletedTask;
     }
 
@@ -272,6 +308,17 @@
         ToastService.ShowSuccess("200 OK", $"Supplier '{_testSupplierId}' mapped to SupplierProfile.");
     }
 
+    private void SaveCurrent()
+    {
+        CommandManager?.SetSavePoint();
+        if (_mode == "XML") SaveXmlBuffer();
+        else
+        {
+            StudioState.AddConsoleLog("DCN", "INFO", $"Saved draft changes in '{Title}'.");
+            ToastService.ShowSuccess("Draft Saved", $"Saved '{Title}'.");
+        }
+    }
+
     private void SaveXmlBuffer()
     {
         if (_asset is null) return;
@@ -288,16 +335,9 @@
 
     private async Task FitToViewportAsync()
     {
-        if (_diagram is not null)
-        {
-            try { await _diagram.FitToViewportAsync(); } catch { }
-        }
+        if (_diagram is not null) { try { await _diagram.FitToViewportAsync(); } catch { } }
     }
 
     private void HandleStateChanged() => InvokeAsync(StateHasChanged);
-
-    public void Dispose()
-    {
-        StudioState.StateChanged -= HandleStateChanged;
-    }
+    public void Dispose() => StudioState.StateChanged -= HandleStateChanged;
 }

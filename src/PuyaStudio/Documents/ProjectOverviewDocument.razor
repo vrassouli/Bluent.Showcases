@@ -2,59 +2,64 @@
 @implements IDisposable
 @inject StudioStateService StudioState
 @inject IMdiService MdiService
+@inject IDialogService DialogService
 @inject IToastService ToastService
 
 <div class="ps-doc-root">
-    <div class="ps-doc-header">
-        <div class="ps-doc-header-left">
-            <Icon Value="@FluentIcons.Home" />
-            <div>
-                <h2 class="ps-doc-title">@StudioState.ProjectProperties.ProjectName</h2>
-                <div class="ps-doc-subtitle">Workspace Overview · <span class="ps-mono">@StudioState.ProjectProperties.Slug</span></div>
+    <div class="ps-doc-split">
+        <div class="ps-doc-body" style="flex: 1; min-width: 0;">
+            <div class="ps-row-between" style="margin-bottom: 18px; align-items: flex-start;">
+                <div>
+                    <h2 style="margin: 0 0 4px; font-size: 20px; font-weight: 700;">@StudioState.ProjectProperties.ProjectName</h2>
+                    <div class="ps-muted" style="font-size: 13px;">
+                        @(StudioState.ActiveProject?.Description ?? "Supplier onboarding, purchase request intake, and order fulfillment definitions.")
+                    </div>
+                </div>
+                <div class="ps-row-gap">
+                    <Button Text="New Asset"
+                            Icon="@FluentIcons.Add"
+                            Appearance="ButtonAppearance.Primary"
+                            Size="ButtonSize.Small"
+                            OnClick="OpenNewAssetDialog" />
+                    <Button Text="Publish All"
+                            Icon="@FluentIcons.CloudArrowUp"
+                            Appearance="ButtonAppearance.Outline"
+                            Size="ButtonSize.Small"
+                            disabled="@(StudioState.PendingCount == 0)"
+                            OnClick="PublishAll" />
+                </div>
             </div>
-        </div>
-        <div class="ps-row-gap">
-            <Badge Text="@($"{StudioState.PendingCount} Pending Publication")"
-                   Color="@(StudioState.PendingCount > 0 ? BadgeColor.Warning : BadgeColor.Success)"
-                   Appearance="BadgeAppearance.Tint" />
-            <Button Text="Publish All Drafts"
-                    Icon="@FluentIcons.CloudArrowUp"
-                    Appearance="ButtonAppearance.Primary"
-                    Size="ButtonSize.Small"
-                    disabled="@(StudioState.PendingCount == 0)"
-                    OnClick="PublishAll" />
-        </div>
-    </div>
 
-    <div class="ps-doc-body">
-        <div class="ps-kpi-grid">
-            <div class="ps-card">
-                <div class="ps-kpi-label">BPMN Flows (.bpmn)</div>
-                <div class="ps-kpi-value">@StudioState.Assets.Count(a => a.Kind == AssetKind.Bpmn)</div>
-                <div class="ps-kpi-sub">@StudioState.Assets.Count(a => a.Kind == AssetKind.Bpmn && a.IsDirty) draft change(s)</div>
+            <div class="ps-kpi-grid">
+                <div class="ps-card">
+                    <div class="ps-kpi-label">BPMN Flows (.bpmn)</div>
+                    <div class="ps-kpi-value">@StudioState.Assets.Count(a => a.Kind == AssetKind.Bpmn)</div>
+                    <div class="ps-kpi-sub">@StudioState.Assets.Count(a => a.Kind == AssetKind.Bpmn && a.IsDirty) draft change(s)</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">User Interfaces (.uin)</div>
+                    <div class="ps-kpi-value">@StudioState.Assets.Count(a => a.Kind == AssetKind.Uin)</div>
+                    <div class="ps-kpi-sub">Phase 1 XML · 2025/04 schema</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Data Connectors (.dcn)</div>
+                    <div class="ps-kpi-value">@StudioState.Assets.Count(a => a.Kind == AssetKind.Dcn)</div>
+                    <div class="ps-kpi-sub">REST &amp; SQL bindings</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Active Runners</div>
+                    <div class="ps-kpi-value">@StudioState.OnlineRunnerCount / @StudioState.Runners.Count</div>
+                    <div class="ps-kpi-sub">@StudioState.Runners.Sum(r => r.ActiveFlows) live flow instances</div>
+                </div>
             </div>
-            <div class="ps-card">
-                <div class="ps-kpi-label">User Interfaces (.uin)</div>
-                <div class="ps-kpi-value">@StudioState.Assets.Count(a => a.Kind == AssetKind.Uin)</div>
-                <div class="ps-kpi-sub">Phase 1 XML · 2025/04 schema</div>
-            </div>
-            <div class="ps-card">
-                <div class="ps-kpi-label">Data Connectors (.dcn)</div>
-                <div class="ps-kpi-value">@StudioState.Assets.Count(a => a.Kind == AssetKind.Dcn)</div>
-                <div class="ps-kpi-sub">REST &amp; SQL bindings</div>
-            </div>
-            <div class="ps-card">
-                <div class="ps-kpi-label">Active Runners</div>
-                <div class="ps-kpi-value">@StudioState.OnlineRunnerCount / @StudioState.Runners.Count</div>
-                <div class="ps-kpi-sub">@StudioState.Runners.Sum(r => r.ActiveFlows) live flow instances</div>
-            </div>
-        </div>
 
-        <div class="ps-two-col">
-            <section class="ps-card">
+            <section class="ps-card" style="margin-bottom: 16px;">
                 <div class="ps-card-title">
-                    <span>Pending Publication</span>
-                    <Badge Text="@StudioState.PendingCount.ToString()" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                    <div class="ps-row-gap" style="gap: 8px;">
+                        <span>Pending Publication</span>
+                        <Badge Text="@StudioState.PendingCount.ToString()" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                    </div>
+                    <span class="ps-muted" style="font-size: 11.5px; font-weight: 400;">Save and Publish are separate. Publish each asset individually.</span>
                 </div>
 
                 @if (StudioState.PendingCount == 0)
@@ -92,45 +97,67 @@
 
             <section class="ps-card">
                 <div class="ps-card-title">
-                    <span>Quick Jump &amp; Integrations</span>
+                    <span>Project Operations &amp; Quick Jump</span>
                 </div>
-                <div style="display: flex; flex-direction: column; gap: 10px;">
-                    @if (StudioState.ApiIntegrations.FirstOrDefault(a => a.HasPendingUpgrade) is { } pendingApi)
-                    {
-                        <MessageBar Intent="MessageBarIntent.Warning" Title="@($"{pendingApi.Name} {pendingApi.CurrentVersion} → {pendingApi.AvailableVersion}")">
-                            OpenAPI contract update available with 1 breaking removal and 1 new rating endpoint.
-                        </MessageBar>
-                    }
-
+                <div class="ps-two-col">
+                    <ActionCard Title="Discovery Catalog"
+                                Description="Exposed pages, actions &amp; service endpoints"
+                                Icon="@FluentIcons.Globe"
+                                OnClick="@(() => OpenConfig("discovery"))" />
+                    <ActionCard Title="Access Policies"
+                                Description="Project configuration &amp; role-based permissions"
+                                Icon="@FluentIcons.ShieldLock"
+                                OnClick="@(() => OpenConfig("policies"))" />
                     <ActionCard Title="OrderFulfillment.bpmn"
-                                Description="Open BPMN 2.0 Designer with interactive diagram & PropertyEditor"
+                                Description="Open BPMN 2.0 Designer with interactive diagram"
                                 Icon="@FluentIcons.Flow"
                                 OnClick="@(() => OpenAssetById("bpmn-order-fulfillment"))" />
-
-                    <ActionCard Title="PurchaseRequest.uin"
-                                Description="Edit Phase 1 XML form and test live Runtime Preview"
-                                Icon="@FluentIcons.WindowDevTools"
-                                OnClick="@(() => OpenAssetById("uin-purchase-request"))" />
-
-                    <ActionCard Title="SupplierApi.dcn"
-                                Description="Inspect REST connector topology & test live endpoint mapping"
-                                Icon="@FluentIcons.PlugConnected"
-                                OnClick="@(() => OpenAssetById("dcn-supplier-api"))" />
-
-                    <ActionCard Title="Supplier API Version Comparison"
-                                Description="Review 2.4.0 → 2.5.0 OpenAPI endpoint diff and apply upgrade"
+                    <ActionCard Title="API Integrations"
+                                Description="Review OpenAPI 2.4.0 → 2.5.0 contract diff"
                                 Icon="@FluentIcons.CloudFlow"
                                 OnClick="OpenApiIntegrations" />
                 </div>
             </section>
         </div>
+
+        <aside class="ps-doc-inspector" aria-label="Project Properties">
+            <div class="ps-doc-inspector-header">
+                <span style="font-size: 12.5px; font-weight: 600;">Project Properties</span>
+                <span class="ps-mono ps-muted" style="font-size: 11px;">Project</span>
+            </div>
+            <div class="ps-doc-inspector-body" style="display: flex; flex-direction: column; gap: 14px;">
+                <div class="ps-card" style="padding: 10px 12px;">
+                    <div class="ps-muted" style="font-size: 11px; margin-bottom: 2px;">Name</div>
+                    <div style="font-size: 13px; font-weight: 600; margin-bottom: 8px;">@StudioState.ProjectProperties.ProjectName</div>
+                    <div class="ps-muted" style="font-size: 11px; margin-bottom: 2px;">Key</div>
+                    <div class="ps-mono" style="font-size: 12px;">@StudioState.ProjectProperties.Slug</div>
+                </div>
+
+                <div>
+                    <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">Versioning Model</div>
+                    <p class="ps-muted" style="font-size: 12px; margin: 0 0 8px; line-height: 1.45;">
+                        <strong>BPMN (.bpmn):</strong> Publishing creates an immutable numbered version.
+                    </p>
+                    <p class="ps-muted" style="font-size: 12px; margin: 0; line-height: 1.45;">
+                        <strong>UI / DCN:</strong> Publishing updates the single published slot (v1).
+                    </p>
+                </div>
+
+                <div>
+                    <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">Selection Hint</div>
+                    <p class="ps-muted" style="font-size: 12px; margin: 0; line-height: 1.45;">
+                        Open an asset document to inspect element properties, DataBag bindings, and version history.
+                    </p>
+                </div>
+            </div>
+        </aside>
     </div>
 </div>
 
 @code {
     [Parameter] public CommandManager CommandManager { get; set; } = default!;
 
-    public string Title => "Overview";
+    public string Title => "Project Overview";
     public IconDefinition Icon => FluentIcons.Home;
     public List<DocumentToolbarItem> Items { get; } = [];
     public bool HasChanges => false;
@@ -143,7 +170,6 @@
     public void OnActivated()
     {
         StudioState.SetActiveAsset(null);
-        StudioState.SelectInspector(StudioState.ProjectProperties, "Project Properties", StudioState.ProjectProperties.Slug, CommandManager);
     }
 
     public void OnDeactivated() { }
@@ -176,6 +202,23 @@
     private void OpenApiIntegrations()
     {
         MdiService.OpenDocument<ApiIntegrationsDocument>(id: "sys-api-integrations");
+    }
+
+    private void OpenConfig(string section)
+    {
+        MdiService.OpenDocument<ProjectConfigDocument>(
+            id: $"sys-config-{section}",
+            parameters: new Dictionary<string, object?> { ["InitialSection"] = section });
+    }
+
+    private async Task OpenNewAssetDialog()
+    {
+        var result = await DialogService.ShowAsync<NewAssetDialog>("Create New Studio Asset");
+        if (result is StudioAsset created)
+        {
+            ToastService.ShowSuccess("Asset Created", $"Created draft {created.FileName}.");
+            OpenAsset(created);
+        }
     }
 
     private void PublishAsset(StudioAsset asset)

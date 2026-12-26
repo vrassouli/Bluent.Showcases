@@ -4,25 +4,41 @@
 @inject IToastService ToastService
 
 <div class="ps-doc-root">
-    <div class="ps-doc-header">
-        <div class="ps-doc-header-left">
-            <Icon Value="@FluentIcons.WindowDevTools" />
-            <div>
-                <h2 class="ps-doc-title">@(_asset?.FileName ?? "PurchaseRequest.uin")</h2>
-                <div class="ps-doc-subtitle">Phase 1 Declarative UI · <span class="ps-mono">http://schemas.puya.studio/ui/2025/04</span></div>
-            </div>
+    <div class="ps-doc-toolbar">
+        <div class="ps-row-gap" style="gap: 6px;">
+            <SegmentedSwitch Options="@_modes" @bind-Value="_mode" AriaLabel="UIN view mode" />
+            <Toolbar>
+                <SaveToolbarButton CommandManager="@CommandManager"
+                                   Text="Save Draft"
+                                   Tooltip="Save UIN draft XML"
+                                   OnSave="SaveXmlBuffer" />
+                <UndoToolbarButton CommandManager="@CommandManager" />
+                <RedoToolbarButton CommandManager="@CommandManager" />
+                @if (_mode == "XML")
+                {
+                    <ToolbarDivider />
+                    <ToolbarButton Icon="@FluentIcons.Checkmark"
+                                   Text="Validate XML"
+                                   OnClick="ValidateXml" />
+                }
+            </Toolbar>
+        </div>
+
+        <div class="ps-row-gap" style="gap: 8px;">
             @if (_asset?.IsDirty == true)
             {
-                <Badge Text="@_asset.VersionBadge" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                <Badge Text="@($"Draft ({_asset.VersionBadge})")"
+                       Color="BadgeColor.Warning"
+                       Appearance="BadgeAppearance.Tint"
+                       Size="BadgeSize.Small" />
             }
             else
             {
-                <Badge Text="Published" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                <Badge Text="Published"
+                       Color="BadgeColor.Success"
+                       Appearance="BadgeAppearance.Tint"
+                       Size="BadgeSize.Small" />
             }
-        </div>
-
-        <div class="ps-row-gap">
-            <SegmentedSwitch Options="@_modes" @bind-Value="_mode" AriaLabel="UIN view mode" />
             <Button Size="ButtonSize.Small"
                     Appearance="ButtonAppearance.Primary"
                     Icon="@FluentIcons.CloudArrowUp"
@@ -36,11 +52,8 @@
     {
         <div class="ps-xml-container">
             <div class="ps-xml-banner">
-                <span class="ps-mono">XML Source · Validated against ui/2025/04 XSD</span>
-                <div class="ps-row-gap">
-                    <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" Text="Validate XML" OnClick="ValidateXml" />
-                    <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Primary" Text="Save Draft XML" OnClick="SaveXmlBuffer" />
-                </div>
+                <span class="ps-mono">@(_asset?.FileName ?? "PurchaseRequest.uin") · Schema: http://schemas.puya.studio/ui/2025/04</span>
+                <span class="ps-mono" style="color: var(--ps-success);">Schema valid · UTF-8 · XML</span>
             </div>
             <textarea class="ps-xml-editor"
                       spellcheck="false"
@@ -120,7 +133,7 @@
     [Parameter] public string AssetId { get; set; } = "uin-purchase-request";
 
     private static readonly string[] _modes = ["XML", "Preview"];
-    private string _mode = "Preview";
+    private string _mode = "XML";
     private StudioAsset? _asset;
     private string _xmlBuffer = string.Empty;
 
@@ -146,7 +159,6 @@
     public void OnActivated()
     {
         StudioState.SetActiveAsset(_asset?.Id);
-        StudioState.SelectInspector(StudioState.ProjectProperties, _asset?.FileName ?? "UIN Form", "Phase 1 XML · ui/2025/04", CommandManager);
     }
 
     public void OnDeactivated() { }
@@ -169,6 +181,7 @@
     private void SaveXmlBuffer()
     {
         if (_asset is null) return;
+        CommandManager?.SetSavePoint();
         StudioState.UpdateAssetXml(_asset.Id, _xmlBuffer);
         ToastService.ShowSuccess("XML Saved", $"Draft buffer updated for {_asset.FileName}.");
     }

@@ -8,6 +8,9 @@ public sealed class StudioStateService
     public event Action? StateChanged;
 
     public ProjectPropertiesModel ProjectProperties { get; } = new();
+    public List<StudioProjectModel> Projects { get; } = [];
+    public StudioAppSection CurrentSection { get; private set; } = StudioAppSection.Projects;
+    public StudioProjectModel? ActiveProject { get; private set; }
     public List<StudioAsset> Assets { get; } = [];
     public List<RunnerNodeModel> Runners { get; } = [];
     public List<ApiIntegrationModel> ApiIntegrations { get; } = [];
@@ -34,6 +37,66 @@ public sealed class StudioStateService
     public int OnlineRunnerCount => Runners.Count(r => r.Status is RunnerStatus.Online or RunnerStatus.Busy);
 
     public StudioAsset? GetAsset(string id) => Assets.FirstOrDefault(a => a.Id == id);
+
+    public void NavigateToSection(StudioAppSection section)
+    {
+        CurrentSection = section;
+        if (section == StudioAppSection.Projects)
+        {
+            ActiveAssetId = null;
+        }
+        NotifyChanged();
+    }
+
+    public void OpenProject(StudioProjectModel project)
+    {
+        ActiveProject = project;
+        project.RecentlyOpened = true;
+        project.LastModified = "Just now";
+        ProjectProperties.ProjectName = project.Name;
+        ProjectProperties.Slug = project.Slug;
+        CurrentSection = StudioAppSection.Workspace;
+        AddConsoleLog("Workspace", "INFO", $"Opened project '{project.Name}' ({project.Slug}).");
+        NotifyChanged();
+    }
+
+    public StudioProjectModel CreateProject(string name, string description)
+    {
+        var trimmed = name.Trim();
+        var slug = new string(trimmed.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
+        while (slug.Contains("--", StringComparison.Ordinal))
+            slug = slug.Replace("--", "-", StringComparison.Ordinal);
+        if (string.IsNullOrWhiteSpace(slug))
+            slug = $"project-{Guid.NewGuid().ToString("N")[..6]}";
+
+        var project = new StudioProjectModel
+        {
+            Id = $"proj-{Guid.NewGuid().ToString("N")[..6]}",
+            Name = trimmed,
+            Slug = slug,
+            Description = string.IsNullOrWhiteSpace(description)
+                ? "BPMN flows, user interfaces, and data connectors workspace."
+                : description.Trim(),
+            Owner = "A. Rahimi",
+            LastModified = "Just now",
+            Members = 1,
+            IsStarred = false,
+            RecentlyOpened = true
+        };
+
+        Projects.Insert(0, project);
+        AddConsoleLog("Projects", "INFO", $"Created project '{project.Name}' ({project.Slug}).");
+        NotifyChanged();
+        return project;
+    }
+
+    public void ToggleProjectStar(string projectId)
+    {
+        var project = Projects.FirstOrDefault(p => p.Id == projectId);
+        if (project is null) return;
+        project.IsStarred = !project.IsStarred;
+        NotifyChanged();
+    }
 
     public void SetActiveAsset(string? assetId)
     {
@@ -269,6 +332,69 @@ public sealed class StudioStateService
 
     private void SeedData()
     {
+        Projects.AddRange(
+        [
+            new StudioProjectModel
+            {
+                Id = "proj-procurement-portal",
+                Name = "Procurement Portal",
+                Slug = "procurement-portal",
+                Description = "Supplier onboarding, purchase request intake, and order fulfillment definitions.",
+                Owner = "A. Rahimi",
+                LastModified = "8m ago",
+                Members = 4,
+                IsStarred = true,
+                RecentlyOpened = true
+            },
+            new StudioProjectModel
+            {
+                Id = "proj-order-management",
+                Name = "Order Management",
+                Slug = "order-management",
+                Description = "End-to-end sales order processing, fulfillment routing, and customer notifications.",
+                Owner = "M. Karimi",
+                LastModified = "2h ago",
+                Members = 6,
+                IsStarred = true,
+                RecentlyOpened = true
+            },
+            new StudioProjectModel
+            {
+                Id = "proj-supplier-portal",
+                Name = "Supplier Portal",
+                Slug = "supplier-portal",
+                Description = "Vendor registration workflows, compliance review forms, and REST connector bindings.",
+                Owner = "S. Nouri",
+                LastModified = "Yesterday",
+                Members = 5,
+                IsStarred = false,
+                RecentlyOpened = false
+            },
+            new StudioProjectModel
+            {
+                Id = "proj-water-services",
+                Name = "Water Services",
+                Slug = "water-services",
+                Description = "Municipal utility service requests, field inspection flows, and billing connectors.",
+                Owner = "R. Tehrani",
+                LastModified = "3d ago",
+                Members = 8,
+                IsStarred = false,
+                RecentlyOpened = false
+            },
+            new StudioProjectModel
+            {
+                Id = "proj-customer-onboarding",
+                Name = "Customer Onboarding",
+                Slug = "customer-onboarding",
+                Description = "KYC intake forms, approval orchestration, and CRM REST integration definitions.",
+                Owner = "A. Rahimi",
+                LastModified = "5d ago",
+                Members = 3,
+                IsStarred = false,
+                RecentlyOpened = true
+            }
+        ]);
         var orderBpmnXml = """
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"

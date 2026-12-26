@@ -260,3 +260,22 @@ public sealed class DiscoveryCatalogEntry
     public string Endpoint { get; set; } = string.Empty;
     public string Status { get; set; } = "Healthy";
 }
+public enum StudioAppSection
+{
+    Projects,
+    Runners,
+    Workspace
+}
+
+public sealed class StudioProjectModel
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string Owner { get; set; } = "A. Rahimi";
+    public string LastModified { get; set; } = "Just now";
+    public int Members { get; set; } = 1;
+    public bool IsStarred { get; set; }
+    public bool RecentlyOpened { get; set; }
+}

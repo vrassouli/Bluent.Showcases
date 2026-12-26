@@ -7,13 +7,103 @@
 @inject IBluentTheme Theme
 @inject IJSRuntime JS
 
-<PageTitle>PuyaStudio — @StudioState.ProjectProperties.ProjectName</PageTitle>
+<PageTitle>@GetPageTitle()</PageTitle>
 
 <MediaQuery OnChange="HandleBreakpointChanged" />
 
 @if (_isMobile)
 {
     <MobileCompanionShell OnToggleTheme="ToggleThemeAsync" />
+}
+else if (StudioState.CurrentSection != StudioAppSection.Workspace)
+{
+    <div class="ps-shell-frame">
+        <header class="ps-topbar">
+            <div class="ps-topbar-left">
+                <button type="button" class="ps-brand ps-brand-btn" @onclick="GoToProjectsHome">
+                    <span class="ps-brand-mark">PS</span>
+                    <span>PuyaStudio Studio</span>
+                </button>
+                <span class="ps-topbar-sep" aria-hidden="true">|</span>
+                <Breadcrumb>
+                    <BreadcrumbItem Title="@(StudioState.CurrentSection == StudioAppSection.Runners ? "Runners" : "Projects")" />
+                </Breadcrumb>
+            </div>
+
+            <div class="ps-topbar-center">
+                <button type="button" class="ps-command-trigger" @onclick="OpenCommandPaletteAsync">
+                    <span>@(StudioState.CurrentSection == StudioAppSection.Runners ? "Search runners or run command..." : "Search projects or run command...")</span>
+                    <span class="ps-kbd">Ctrl+K</span>
+                </button>
+            </div>
+
+            <div class="ps-topbar-right">
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Subtle"
+                        Icon="@(StudioState.IsDarkTheme ? FluentIcons.WeatherSunny : FluentIcons.WeatherMoon)"
+                        Tooltip="@(StudioState.IsDarkTheme ? "Switch to Light Mode" : "Switch to Dark Mode")"
+                        OnClick="ToggleThemeAsync" />
+                <Avatar Name="A. Rahimi" Size="AvatarSize.Size28" />
+                <span class="ps-user-label">A. Rahimi</span>
+            </div>
+        </header>
+
+        <div class="ps-shell-body">
+            <nav class="ps-activity-rail" aria-label="Primary Navigation">
+                <div class="ps-activity-group">
+                    <button type="button"
+                            class="ps-rail-item @(StudioState.CurrentSection == StudioAppSection.Projects ? "active" : "")"
+                            @onclick="GoToProjectsHome">
+                        <Icon Value="@FluentIcons.Folder" />
+                        <span>Projects</span>
+                    </button>
+                    <button type="button"
+                            class="ps-rail-item @(StudioState.CurrentSection == StudioAppSection.Runners ? "active" : "")"
+                            @onclick="GoToRunners">
+                        <Icon Value="@FluentIcons.Server" />
+                        <span>Runners</span>
+                    </button>
+                </div>
+
+                <div class="ps-activity-group">
+                    <Button Size="ButtonSize.Small"
+                            Appearance="ButtonAppearance.Subtle"
+                            Icon="@(StudioState.IsDarkTheme ? FluentIcons.WeatherSunny : FluentIcons.WeatherMoon)"
+                            Tooltip="@(StudioState.IsDarkTheme ? "Switch to Light Mode" : "Switch to Dark Mode")"
+                            OnClick="ToggleThemeAsync" />
+                </div>
+            </nav>
+
+            <main class="ps-shell-main">
+                @if (StudioState.CurrentSection == StudioAppSection.Projects)
+                {
+                    <ProjectsHomeView OnOpenProject="HandleOpenProject" />
+                }
+                else
+                {
+                    <div class="ps-runners-page">
+                        <RunnersDocument />
+                    </div>
+                }
+            </main>
+        </div>
+
+        <footer class="ps-statusbar">
+            <div class="ps-status-group">
+                @if (StudioState.CurrentSection == StudioAppSection.Runners)
+                {
+                    <span>PuyaStudio Studio · @StudioState.Runners.Count runners</span>
+                }
+                else
+                {
+                    <span>PuyaStudio Studio · @StudioState.Projects.Count projects</span>
+                }
+            </div>
+            <div class="ps-status-group">
+                <span>@(StudioState.CurrentSection == StudioAppSection.Runners ? "Select a runner to view details" : "Select a project to open its workspace")</span>
+            </div>
+        </footer>
+    </div>
 }
 else
 {
@@ -23,11 +113,7 @@ else
                               OnNewAssetRequested="OpenNewAssetDialog" />
     </DockPanel>
 
-    <DockPanel DockName="inspector" Title="Inspector" Icon="@FluentIcons.Options">
-        <InspectorPanel />
-    </DockPanel>
-
-    <DockPanel DockName="workbench" Title="Workbench" Icon="@FluentIcons.WindowConsole">
+    <DockPanel DockName="workbench" Title="Console" Icon="@FluentIcons.WindowConsole">
         <BottomWorkbenchPanel />
     </DockPanel>
 
@@ -35,28 +121,26 @@ else
                          HeaderResizeMode="ResizeMode.Fixed"
                          FooterResizeMode="ResizeMode.Fixed"
                          StartSideResizeMode="ResizeMode.Fixed"
-                         EndSideResizeMode="ResizeMode.Fixed"
                          StartMinSize="220"
-                         StartMaxSize="380"
-                         EndMinSize="240"
-                         EndMaxSize="420"
-                         BottomMinSize="130"
-                         BottomMaxSize="340">
+                         StartMaxSize="360"
+                         BottomMinSize="120"
+                         BottomMaxSize="320">
         <Header>
             <header class="ps-topbar">
                 <div class="ps-topbar-left">
-                    <div class="ps-brand">
-                        <span class="ps-brand-mark">P</span>
-                        <span>PuyaStudio</span>
-                    </div>
+                    <button type="button" class="ps-brand ps-brand-btn" @onclick="GoToProjectsHome">
+                        <span class="ps-brand-mark">PS</span>
+                        <span>PuyaStudio Studio</span>
+                    </button>
+                    <span class="ps-topbar-sep" aria-hidden="true">|</span>
                     <Breadcrumb>
                         <BreadcrumbItem Title="Projects"
-                                        Href="#overview"
-                                        onclick="@EventCallback.Factory.Create(this, () => OpenSystemView("overview"))" />
+                                        Href="#projects"
+                                        onclick="@EventCallback.Factory.Create(this, GoToProjectsHome)" />
                         <BreadcrumbItem Title="@StudioState.ProjectProperties.ProjectName"
                                         Href="@(_activeTab?.Document is not null ? "#overview" : null)"
                                         onclick="@EventCallback.Factory.Create(this, () => OpenSystemView("overview"))" />
-                        @if (_activeTab?.Document is not null)
+                        @if (_activeTab?.Document is not null && _activeTab.Document.Title != "Project Overview")
                         {
                             <BreadcrumbItem Title="@_activeTab.Document.Title" />
                         }
@@ -65,77 +149,53 @@ else
 
                 <div class="ps-topbar-center">
                     <button type="button" class="ps-command-trigger" @onclick="OpenCommandPaletteAsync">
-                        <span>Search assets, runners, or commands...</span>
+                        <span>Search assets or run command...</span>
                         <span class="ps-kbd">Ctrl+K</span>
                     </button>
                 </div>
 
                 <div class="ps-topbar-right">
-                    <Badge Text="@($"{StudioState.PendingCount} Drafts")"
-                           Color="@(StudioState.PendingCount > 0 ? BadgeColor.Warning : BadgeColor.Success)"
-                           Appearance="BadgeAppearance.Tint"
-                           Size="BadgeSize.Small" />
-                    <Button Size="ButtonSize.Small"
-                            Appearance="ButtonAppearance.Primary"
-                            Icon="@FluentIcons.CloudArrowUp"
-                            Text="Publish All"
-                            disabled="@(StudioState.PendingCount == 0)"
-                            OnClick="PublishAllDrafts" />
                     <Button Size="ButtonSize.Small"
                             Appearance="ButtonAppearance.Subtle"
                             Icon="@(StudioState.IsDarkTheme ? FluentIcons.WeatherSunny : FluentIcons.WeatherMoon)"
                             Tooltip="@(StudioState.IsDarkTheme ? "Switch to Light Mode" : "Switch to Dark Mode")"
                             OnClick="ToggleThemeAsync" />
-                    <Avatar Name="Vahid R." Size="AvatarSize.Size28" />
+                    <Avatar Name="A. Rahimi" Size="AvatarSize.Size28" />
+                    <span class="ps-user-label">A. Rahimi</span>
                 </div>
             </header>
         </Header>
 
         <StartSide>
             <div class="ps-side-rail">
-                <DockBar DockName="explorer" Orientation="Orientation.Vertical" aria-label="Explorer Dock Bar" />
-                <div style="display: flex; flex-direction: column; gap: 4px; align-items: center;">
+                <div class="ps-activity-group">
+                    <button type="button" class="ps-rail-item active" @onclick="GoToProjectsHome" title="All Projects">
+                        <Icon Value="@FluentIcons.Folder" />
+                        <span>Projects</span>
+                    </button>
+                    <button type="button" class="ps-rail-item" @onclick="GoToRunners" title="Execution Runners">
+                        <Icon Value="@FluentIcons.Server" />
+                        <span>Runners</span>
+                    </button>
+                    <DockBar DockName="explorer" Orientation="Orientation.Vertical" aria-label="Explorer Dock Bar" />
+                </div>
+
+                <div class="ps-activity-group">
                     <Button Size="ButtonSize.Small"
                             Appearance="ButtonAppearance.Subtle"
-                            Icon="@FluentIcons.Home"
-                            Tooltip="Project Overview"
-                            OnClick="@(() => OpenSystemView("overview"))" />
-                    <Button Size="ButtonSize.Small"
-                            Appearance="ButtonAppearance.Subtle"
-                            Icon="@FluentIcons.Server"
-                            Tooltip="Execution Runners"
-                            OnClick="@(() => OpenSystemView("runners"))" />
-                    <Button Size="ButtonSize.Small"
-                            Appearance="ButtonAppearance.Subtle"
-                            Icon="@FluentIcons.CloudFlow"
-                            Tooltip="API Integrations"
-                            OnClick="@(() => OpenSystemView("api-integrations"))" />
+                            Icon="@(StudioState.IsDarkTheme ? FluentIcons.WeatherSunny : FluentIcons.WeatherMoon)"
+                            Tooltip="@(StudioState.IsDarkTheme ? "Switch to Light Mode" : "Switch to Dark Mode")"
+                            OnClick="ToggleThemeAsync" />
                 </div>
             </div>
         </StartSide>
 
         <Start>
-            <DockContainer DockName="explorer" DefaultSize="260" @bind-DockMode="_explorerDockMode" />
+            <DockContainer DockName="explorer" DefaultSize="250" @bind-DockMode="_explorerDockMode" />
         </Start>
 
         <Center>
             <div class="ps-center-shell">
-                <div class="ps-workspace-toolbar">
-                    <Toolbar>
-                        <ToolbarButton Icon="@FluentIcons.Add" Text="New Asset" OnClick="OpenNewAssetDialog" />
-                        <ToolbarDivider />
-                        <SaveToolbarButton CommandManager="@_activeTab?.Document?.CommandManager"
-                                           Text="Save"
-                                           Tooltip="Save active document changes"
-                                           OnSave="HandleActiveDocumentSave" />
-                        <UndoToolbarButton CommandManager="@_activeTab?.Document?.CommandManager" />
-                        <RedoToolbarButton CommandManager="@_activeTab?.Document?.CommandManager" />
-                        <MdiTabToolbarItem Document="@_activeTab?.Document" />
-                    </Toolbar>
-
-                    <DockBar DockName="workbench" Orientation="Orientation.Horizontal" DisplayTitle="true" aria-label="Bottom Workbench Bar" />
-                </div>
-
                 <div class="ps-mdi-host">
                     <MdiTabList TabChanged="OnActiveTabChanged"
                                 Reorderable="true"
@@ -143,9 +203,9 @@ else
                         <EmptyContent>
                             <div style="padding: 40px; text-align: center;">
                                 <h3 style="margin: 0 0 8px;">No open documents</h3>
-                                <p class="ps-muted" style="margin: 0 0 16px;">Select an asset from Project Explorer or launch a quick start document.</p>
+                                <p class="ps-muted" style="margin: 0 0 16px;">Select an asset from Project Explorer or open Project Overview.</p>
                                 <div class="ps-row-gap" style="justify-content: center;">
-                                    <Button Appearance="ButtonAppearance.Primary" Text="Open Overview" OnClick="@(() => OpenSystemView("overview"))" />
+                                    <Button Appearance="ButtonAppearance.Primary" Text="Open Project Overview" OnClick="@(() => OpenSystemView("overview"))" />
                                     <Button Text="Open OrderFulfillment.bpmn" OnClick="@(() => OpenAssetById("bpmn-order-fulfillment"))" />
                                 </div>
                             </div>
@@ -155,30 +215,22 @@ else
             </div>
         </Center>
 
-        <End>
-            <DockContainer DockName="inspector" DefaultSize="290" @bind-DockMode="_inspectorDockMode" />
-        </End>
-
-        <EndSide>
-            <div class="ps-side-rail end">
-                <DockBar DockName="inspector" Orientation="Orientation.Vertical" aria-label="Inspector Dock Bar" />
-            </div>
-        </EndSide>
-
         <Bottom>
-            <DockContainer DockName="workbench" DefaultSize="185" @bind-DockMode="_workbenchDockMode" />
+            <DockContainer DockName="workbench" DefaultSize="165" @bind-DockMode="_workbenchDockMode" />
         </Bottom>
 
         <Footer>
             <footer class="ps-statusbar">
                 <div class="ps-status-group">
-                    <span><span class="ps-status-dot online"></span>@StudioState.ProjectProperties.DefaultRunnerPool (@StudioState.OnlineRunnerCount/@StudioState.Runners.Count online)</span>
-                    <span><span class="ps-status-dot draft"></span>@StudioState.PendingCount pending publication</span>
-                    <span>@StudioState.Problems.Count problem(s)</span>
+                    <span>@StudioState.ProjectProperties.ProjectName</span>
+                    <span><span class="ps-status-dot draft"></span>@StudioState.PendingCount draft(s) pending publication</span>
+                    <button type="button" class="ps-status-btn" @onclick="ToggleWorkbench">
+                        @(_workbenchDockMode == DockMode.Pinned ? "Hide Console" : "Show Console") (@StudioState.Problems.Count problem(s))
+                    </button>
                 </div>
                 <div class="ps-status-group">
-                    <span>Bluent v3 · MdiTab · DockPanel · SplitPanel · PropertyEditor</span>
-                    <span>LTR · EN</span>
+                    <span>@(_activeTab?.Document?.Title ?? "Ready")</span>
+                    <span>All drafts saved</span>
                 </div>
             </footer>
         </Footer>
@@ -187,11 +239,10 @@ else
 
 @code {
     private bool _isMobile;
-    private bool _initializedWorkspace;
+    private bool _pendingWorkspaceInit;
     private IMdiTab? _activeTab;
     private IReadOnlyList<string>? _tabOrder;
     private DockMode _explorerDockMode = DockMode.Pinned;
-    private DockMode _inspectorDockMode = DockMode.Pinned;
     private DockMode _workbenchDockMode = DockMode.Pinned;
     private DotNetObjectReference<Index>? _dotNetRef;
 
@@ -215,13 +266,42 @@ else
             }
         }
 
-        if (!_isMobile && !_initializedWorkspace)
+        if (!_isMobile && StudioState.CurrentSection == StudioAppSection.Workspace && _pendingWorkspaceInit)
         {
-            _initializedWorkspace = true;
-            MdiService.OpenDocument<ProjectOverviewDocument>(id: "sys-overview");
+            _pendingWorkspaceInit = false;
             OpenAssetById("bpmn-order-fulfillment");
+            MdiService.OpenDocument<ProjectOverviewDocument>(id: "sys-overview");
             StateHasChanged();
         }
+    }
+
+    private string GetPageTitle() => StudioState.CurrentSection switch
+    {
+        StudioAppSection.Workspace => $"PuyaStudio — {StudioState.ProjectProperties.ProjectName}",
+        StudioAppSection.Runners => "PuyaStudio — Runners",
+        _ => "PuyaStudio — Projects"
+    };
+
+    private void GoToProjectsHome()
+    {
+        StudioState.NavigateToSection(StudioAppSection.Projects);
+    }
+
+    private void GoToRunners()
+    {
+        StudioState.NavigateToSection(StudioAppSection.Runners);
+    }
+
+    private void HandleOpenProject(StudioProjectModel project)
+    {
+        StudioState.OpenProject(project);
+        _pendingWorkspaceInit = true;
+        StateHasChanged();
+    }
+
+    private void ToggleWorkbench()
+    {
+        _workbenchDockMode = _workbenchDockMode == DockMode.Pinned ? DockMode.Floating : DockMode.Pinned;
     }
 
     private void HandleBreakpointChanged(Breakpoints breakpoint)
@@ -233,12 +313,10 @@ else
             if (breakpoint == Breakpoints.Md)
             {
                 _explorerDockMode = DockMode.Floating;
-                _inspectorDockMode = DockMode.Floating;
             }
             else if (!mobile)
             {
                 _explorerDockMode = DockMode.Pinned;
-                _inspectorDockMode = DockMode.Pinned;
             }
             StateHasChanged();
         }
@@ -275,6 +353,12 @@ else
 
     private void OpenSystemView(string viewKey)
     {
+        if (viewKey == "runners")
+        {
+            GoToRunners();
+            return;
+        }
+
         switch (viewKey)
         {
             case "overview":
@@ -282,9 +366,6 @@ else
                 break;
             case "api-integrations":
                 MdiService.OpenDocument<ApiIntegrationsDocument>(id: "sys-api-integrations");
-                break;
-            case "runners":
-                MdiService.OpenDocument<RunnersDocument>(id: "sys-runners");
                 break;
             case "config-discovery":
                 MdiService.OpenDocument<ProjectConfigDocument>(id: "sys-config-discovery", parameters: new Dictionary<string, object?> { ["InitialSection"] = "discovery" });
@@ -317,6 +398,13 @@ else
         if (result is string cmd && cmd.Contains(':'))
         {
             var parts = cmd.Split(':', 2);
+            if (StudioState.CurrentSection != StudioAppSection.Workspace && parts[0] != "view")
+            {
+                var firstProject = StudioState.Projects.FirstOrDefault();
+                if (firstProject is not null)
+                    StudioState.OpenProject(firstProject);
+            }
+
             switch (parts[0])
             {
                 case "asset":
@@ -330,13 +418,6 @@ else
                     break;
             }
         }
-    }
-
-    private void HandleActiveDocumentSave()
-    {
-        _activeTab?.Document?.CommandManager?.SetSavePoint();
-        StudioState.AddConsoleLog("Workspace", "INFO", $"Saved changes in '{_activeTab?.Document?.Title ?? "document"}'.");
-        ToastService.ShowSuccess("Saved", $"Saved '{_activeTab?.Document?.Title ?? "document"}'.");
     }
 
     private void PublishAllDrafts()

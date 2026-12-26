@@ -9,28 +9,54 @@
 @inject IToastService ToastService
 
 <div class="ps-doc-root">
-    <div class="ps-doc-header">
-        <div class="ps-doc-header-left">
-            <Icon Value="@FluentIcons.Flow" />
-            <div>
-                <h2 class="ps-doc-title">@(_asset?.FileName ?? "Flow.bpmn")</h2>
-                <div class="ps-doc-subtitle">BPMN 2.0 Process Designer · @(_asset?.VersionBadge ?? "v1")</div>
-            </div>
+    <div class="ps-doc-toolbar">
+        <div class="ps-row-gap" style="gap: 6px;">
+            <SegmentedSwitch Options="@_modes" @bind-Value="_mode" AriaLabel="BPMN view mode" />
+            <Toolbar>
+                <SaveToolbarButton CommandManager="@CommandManager"
+                                   Text="Save Draft"
+                                   Tooltip="Save BPMN draft changes"
+                                   OnSave="SaveCurrent" />
+                <UndoToolbarButton CommandManager="@CommandManager" />
+                <RedoToolbarButton CommandManager="@CommandManager" />
+                @if (_mode == "Designer")
+                {
+                    <ToolbarDivider />
+                    <ToolbarButton Icon="@FluentIcons.Cursor"
+                                   Text="Select"
+                                   OnClick="@(() => _tool = null)" />
+                    <ToolbarButton Icon="@FluentIcons.ArrowFlowDiagonalUpRight"
+                                   Text="Flow"
+                                   OnClick="@(() => _tool = new DrawDiagramConnectorTool())" />
+                    <ToolbarButton Icon="@FluentIcons.ArrowFit"
+                                   Text="Fit"
+                                   OnClick="FitToViewportAsync" />
+                }
+            </Toolbar>
+        </div>
+
+        <div class="ps-row-gap" style="gap: 8px;">
             @if (_asset?.IsDirty == true)
             {
-                <Badge Text="Draft" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                <Badge Text="@($"Draft ({_asset.VersionBadge})")"
+                       Color="BadgeColor.Warning"
+                       Appearance="BadgeAppearance.Tint"
+                       Size="BadgeSize.Small" />
             }
             else
             {
-                <Badge Text="Published" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                <Badge Text="@($"Published ({_asset?.Version ?? "v1"})")"
+                       Color="BadgeColor.Success"
+                       Appearance="BadgeAppearance.Tint"
+                       Size="BadgeSize.Small" />
             }
-        </div>
-
-        <div class="ps-row-gap">
-            <SegmentedSwitch Options="@_modes" @bind-Value="_mode" AriaLabel="BPMN view mode" />
             @if (_mode == "Designer")
             {
-                <Button Size="ButtonSize.Small" Icon="@FluentIcons.ArrowFit" Text="Fit" OnClick="FitToViewportAsync" />
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Subtle"
+                        Icon="@FluentIcons.Options"
+                        Text="@(_showInspector ? "Hide Inspector" : "Inspector")"
+                        OnClick="@(() => _showInspector = !_showInspector)" />
             }
             <Button Size="ButtonSize.Small"
                     Appearance="ButtonAppearance.Primary"
@@ -43,73 +69,98 @@
 
     @if (_mode == "Designer")
     {
-        <div class="ps-canvas-wrap">
-            <aside class="ps-stencil-palette" aria-label="BPMN Stencils">
-                <div class="ps-stencil-group-title">Tools</div>
-                <button type="button" class="ps-stencil-item" @onclick="@(() => _tool = null)">
-                    <Icon Value="@FluentIcons.Cursor" />
-                    <span>Pointer / Select</span>
-                </button>
-                <button type="button" class="ps-stencil-item" @onclick="@(() => _tool = new DrawDiagramConnectorTool())">
-                    <Icon Value="@FluentIcons.ArrowFlowDiagonalUpRight" />
-                    <span>Sequence Flow</span>
-                </button>
-
-                <div class="ps-stencil-group-title">Add BPMN Element</div>
-                <button type="button" class="ps-stencil-item" @onclick="@(() => AddStencilNode(BpmnNodeKind.UserTask, "User Task", "#0F6CBD"))">
-                    <Icon Value="@FluentIcons.Person" />
-                    <span>User Task</span>
-                </button>
-                <button type="button" class="ps-stencil-item" @onclick="@(() => AddStencilNode(BpmnNodeKind.ServiceTask, "Service Task", "#107C10"))">
-                    <Icon Value="@FluentIcons.PlugConnected" />
-                    <span>Service Task</span>
-                </button>
-                <button type="button" class="ps-stencil-item" @onclick="@(() => AddStencilNode(BpmnNodeKind.ExclusiveGateway, "Gateway (XOR)", "#C19C00"))">
-                    <Icon Value="@FluentIcons.BranchFork" />
-                    <span>Exclusive Gateway</span>
-                </button>
-                <button type="button" class="ps-stencil-item" @onclick="@(() => AddStencilNode(BpmnNodeKind.EndEvent, "End Event", "#C50F1F"))">
-                    <Icon Value="@FluentIcons.RecordStop" />
-                    <span>End Event</span>
-                </button>
-
-                <div class="ps-stencil-group-title">Inspectable Nodes</div>
-                @foreach (var pair in _nodeMap.Values)
-                {
-                    var captured = pair;
-                    <button type="button" class="ps-nav-row" style="padding: 4px 6px; font-size: 11.5px;" @onclick="@(() => FocusInspectorOn(captured))">
-                        <span class="ps-nav-row-name">@captured.Name</span>
+        <div class="ps-doc-split">
+            <div class="ps-canvas-wrap">
+                <aside class="ps-stencil-palette" aria-label="BPMN Toolbox">
+                    <div class="ps-stencil-group-title">BPMN Toolbox</div>
+                    <button type="button" class="ps-stencil-item" @onclick="@(() => _tool = null)">
+                        <Icon Value="@FluentIcons.Cursor" />
+                        <span>Pointer / Select</span>
                     </button>
-                }
-            </aside>
+                    <button type="button" class="ps-stencil-item" @onclick="@(() => _tool = new DrawDiagramConnectorTool())">
+                        <Icon Value="@FluentIcons.ArrowFlowDiagonalUpRight" />
+                        <span>Sequence Flow</span>
+                    </button>
 
-            <div class="ps-diagram-stage">
-                <Diagram @ref="_diagram"
-                         Class="flex-fill"
-                         Style="height: 100%; width: 100%; min-height: 420px;"
-                         aria-label="BPMN 2.0 Interactive Canvas"
-                         Tool="@_tool"
-                         CommandManager="@CommandManager"
-                         OnToolOperationCompleted="@(() => _tool = null)"
-                         OnSelectionChanged="OnSelectionChanged"
-                         Selection="Bluent.Core.SelectionMode.Single"
-                         AllowDrag="true"
-                         AllowPan="true"
-                         AllowScale="true"
-                         AllowDelete="true">
-                    <Defs>
-                        <pattern id="bpmn-grid-dots" patternUnits="userSpaceOnUse" width="18" height="18">
-                            <circle cx="1.5" cy="1.5" r="0.9" fill="var(--colorNeutralStroke2, #c8d0dc)" />
-                        </pattern>
-                    </Defs>
-                    <ChildContent>
-                        <rect width="100%" height="100%" fill="url(#bpmn-grid-dots)" />
-                    </ChildContent>
-                </Diagram>
-                <div class="ps-canvas-hint">
-                    Click any BPMN node to inspect &amp; edit its properties in the right-hand PropertyEditor · Drag to arrange
+                    <div class="ps-stencil-group-title">Activities &amp; Gateways</div>
+                    <button type="button" class="ps-stencil-item" @onclick="@(() => AddStencilNode(BpmnNodeKind.UserTask, "User Task", "#0F6CBD"))">
+                        <Icon Value="@FluentIcons.Person" />
+                        <span>User Task</span>
+                    </button>
+                    <button type="button" class="ps-stencil-item" @onclick="@(() => AddStencilNode(BpmnNodeKind.ServiceTask, "Service Task", "#107C10"))">
+                        <Icon Value="@FluentIcons.PlugConnected" />
+                        <span>Service Task</span>
+                    </button>
+                    <button type="button" class="ps-stencil-item" @onclick="@(() => AddStencilNode(BpmnNodeKind.ExclusiveGateway, "Gateway (XOR)", "#C19C00"))">
+                        <Icon Value="@FluentIcons.BranchFork" />
+                        <span>Exclusive Gateway</span>
+                    </button>
+                    <button type="button" class="ps-stencil-item" @onclick="@(() => AddStencilNode(BpmnNodeKind.EndEvent, "End Event", "#C50F1F"))">
+                        <Icon Value="@FluentIcons.RecordStop" />
+                        <span>End Event</span>
+                    </button>
+
+                    <div class="ps-stencil-group-title">Elements</div>
+                    @foreach (var pair in _nodeMap.Values)
+                    {
+                        var captured = pair;
+                        <button type="button"
+                                class="ps-nav-row @(ReferenceEquals(_selectedNode, captured) ? "active" : "")"
+                                style="padding: 4px 6px; font-size: 11.5px;"
+                                @onclick="@(() => SelectNode(captured))">
+                            <span class="ps-nav-row-name">@captured.Name</span>
+                        </button>
+                    }
+                </aside>
+
+                <div class="ps-diagram-stage">
+                    <Diagram @ref="_diagram"
+                             Class="flex-fill"
+                             Style="height: 100%; width: 100%; min-height: 420px;"
+                             aria-label="BPMN 2.0 Interactive Canvas"
+                             Tool="@_tool"
+                             CommandManager="@CommandManager"
+                             OnToolOperationCompleted="@(() => _tool = null)"
+                             OnSelectionChanged="OnSelectionChanged"
+                             Selection="Bluent.Core.SelectionMode.Single"
+                             AllowDrag="true"
+                             AllowPan="true"
+                             AllowScale="true"
+                             AllowDelete="true">
+                        <Defs>
+                            <pattern id="bpmn-grid-dots" patternUnits="userSpaceOnUse" width="18" height="18">
+                                <circle cx="1.5" cy="1.5" r="0.9" fill="var(--colorNeutralStroke2, #c8d0dc)" />
+                            </pattern>
+                        </Defs>
+                        <ChildContent>
+                            <rect width="100%" height="100%" fill="url(#bpmn-grid-dots)" />
+                        </ChildContent>
+                    </Diagram>
+                    <div class="ps-canvas-hint">
+                        Click any BPMN node to edit its properties · Drag to arrange
+                    </div>
                 </div>
             </div>
+
+            @if (_showInspector)
+            {
+                <aside class="ps-doc-inspector" aria-label="BPMN Element Inspector">
+                    <div class="ps-doc-inspector-header">
+                        <div>
+                            <div style="font-size: 12.5px; font-weight: 600;">@(_selectedNode?.Name ?? "Process")</div>
+                            <div class="ps-mono ps-muted" style="font-size: 11px;">@(_selectedNode?.ElementId ?? _asset?.FileName)</div>
+                        </div>
+                        <Badge Text="Element" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                    </div>
+                    <div class="ps-doc-inspector-body">
+                        <PropertyEditor Object="@((object?)_selectedNode ?? StudioState.ProjectProperties)"
+                                        Categorize="true"
+                                        LabelWidth="112"
+                                        CommandManager="@CommandManager"
+                                        PropertyUpdated="HandleNodePropertyUpdated" />
+                    </div>
+                </aside>
+            }
         </div>
     }
     else
@@ -142,6 +193,7 @@
 
     private static readonly string[] _modes = ["Designer", "XML"];
     private string _mode = "Designer";
+    private bool _showInspector = true;
     private StudioAsset? _asset;
     private string _xmlBuffer = string.Empty;
 
@@ -150,6 +202,7 @@
     private bool _seeded;
     private int _addedCounter = 1;
     private readonly Dictionary<RectangleNode, BpmnNodeInspectorModel> _nodeMap = new();
+    private BpmnNodeInspectorModel? _selectedNode;
 
     public string Title => _asset?.FileName ?? "Flow.bpmn";
     public IconDefinition Icon => FluentIcons.Flow;
@@ -179,14 +232,7 @@
         }
     }
 
-    public void OnActivated()
-    {
-        StudioState.SetActiveAsset(_asset?.Id);
-        var first = _nodeMap.Values.FirstOrDefault();
-        if (first is not null)
-            FocusInspectorOn(first);
-    }
-
+    public void OnActivated() => StudioState.SetActiveAsset(_asset?.Id);
     public void OnDeactivated() { }
 
     private void SeedBpmnNodes()
@@ -210,28 +256,16 @@
         {
             var rect = new RectangleNode
             {
-                X = s.X,
-                Y = s.Y,
-                Width = s.W,
-                Height = s.H,
+                X = s.X, Y = s.Y, Width = s.W, Height = s.H,
                 Raduis = s.Kind is BpmnNodeKind.StartEvent or BpmnNodeKind.EndEvent ? 28 : 10,
-                Fill = "var(--colorNeutralBackground1)",
-                Stroke = s.Color,
-                StrokeWidth = 2.5,
-                Text = s.Name
+                Fill = "var(--colorNeutralBackground1)", Stroke = s.Color, StrokeWidth = 2.5, Text = s.Name
             };
-
             var model = new BpmnNodeInspectorModel
             {
-                ElementId = s.Id,
-                Name = s.Name,
-                NodeKind = s.Kind,
-                Assignee = s.Assignee,
-                BoundForm = s.Form,
-                BoundConnector = s.Connector,
+                ElementId = s.Id, Name = s.Name, NodeKind = s.Kind,
+                Assignee = s.Assignee, BoundForm = s.Form, BoundConnector = s.Connector,
                 Documentation = $"Configured in {_asset?.FileName ?? "OrderFulfillment.bpmn"}."
             };
-
             _nodeMap[rect] = model;
             nodes.Add(rect);
             _diagram.AddDiagramElement(rect);
@@ -245,7 +279,7 @@
         Connect(nodes[4], nodes[5], "#0F6CBD");
         Connect(nodes[5], nodes[6], "#107C10");
 
-        FocusInspectorOn(_nodeMap[nodes[1]]);
+        _selectedNode = _nodeMap[nodes[1]];
     }
 
     private void Connect(RectangleNode src, RectangleNode dst, string color)
@@ -254,14 +288,7 @@
         var start = new DiagramPoint(src.X + src.Width, src.Y + src.Height / 2);
         var end = new DiagramPoint(dst.X, dst.Y + dst.Height / 2);
         var midX = (start.X + end.X) / 2;
-
-        var conn = new SequenceFlowConnector(src, start)
-        {
-            End = end,
-            TargetElement = dst,
-            Stroke = color,
-            StrokeWidth = 2
-        };
+        var conn = new SequenceFlowConnector(src, start) { End = end, TargetElement = dst, Stroke = color, StrokeWidth = 2 };
         conn.SetWayPoints([new DiagramPoint(midX, start.Y), new DiagramPoint(midX, end.Y)]);
         src.AddOutgoingConnector(conn);
         dst.AddIncomingConnector(conn);
@@ -274,47 +301,58 @@
         var idx = _addedCounter++;
         var rect = new RectangleNode
         {
-            X = 120 + (idx * 36) % 360,
-            Y = 320 + (idx * 24) % 90,
-            Width = 180,
-            Height = 64,
+            X = 120 + (idx * 36) % 360, Y = 320 + (idx * 24) % 90, Width = 180, Height = 64,
             Raduis = kind == BpmnNodeKind.EndEvent ? 28 : 10,
-            Fill = "var(--colorNeutralBackground1)",
-            Stroke = color,
-            StrokeWidth = 2.5,
-            Text = $"{label} {idx}"
+            Fill = "var(--colorNeutralBackground1)", Stroke = color, StrokeWidth = 2.5, Text = $"{label} {idx}"
         };
-
         var model = new BpmnNodeInspectorModel
         {
-            ElementId = $"{kind}_{idx}",
-            Name = $"{label} {idx}",
-            NodeKind = kind,
-            Assignee = "procurement.buyers",
-            Documentation = "Added from BPMN stencil palette."
+            ElementId = $"{kind}_{idx}", Name = $"{label} {idx}", NodeKind = kind,
+            Assignee = "procurement.buyers", Documentation = "Added from BPMN toolbox."
         };
-
         _nodeMap[rect] = model;
         _diagram.AddDiagramElement(rect);
-        FocusInspectorOn(model);
+        _selectedNode = model;
         StudioState.AddConsoleLog("BPMN", "INFO", $"Added {kind} '{model.Name}' to {_asset?.FileName}.");
         StateHasChanged();
     }
 
     private Task OnSelectionChanged(IEnumerable<IDrawingShape> shapes)
     {
-        var first = shapes.FirstOrDefault();
-        if (first is RectangleNode rect && _nodeMap.TryGetValue(rect, out var model))
+        if (shapes.FirstOrDefault() is RectangleNode rect && _nodeMap.TryGetValue(rect, out var model))
         {
-            FocusInspectorOn(model);
+            _selectedNode = model;
+            StateHasChanged();
         }
-
         return Task.CompletedTask;
     }
 
-    private void FocusInspectorOn(BpmnNodeInspectorModel model)
+    private void SelectNode(BpmnNodeInspectorModel model)
     {
-        StudioState.SelectInspector(model, model.Name, $"{_asset?.FileName} · {model.ElementId}", CommandManager);
+        _selectedNode = model;
+        StateHasChanged();
+    }
+
+    private Task HandleNodePropertyUpdated()
+    {
+        foreach (var pair in _nodeMap)
+        {
+            if (pair.Key.Text != pair.Value.Name) pair.Key.Text = pair.Value.Name;
+        }
+        StudioState.AddConsoleLog("BPMN", "INFO", $"Updated property on '{_selectedNode?.Name ?? Title}'.");
+        StudioState.NotifyChanged();
+        return Task.CompletedTask;
+    }
+
+    private void SaveCurrent()
+    {
+        CommandManager?.SetSavePoint();
+        if (_mode == "XML") SaveXmlBuffer();
+        else
+        {
+            StudioState.AddConsoleLog("BPMN", "INFO", $"Saved draft changes in '{Title}'.");
+            ToastService.ShowSuccess("Draft Saved", $"Saved '{Title}'.");
+        }
     }
 
     private void SaveXmlBuffer()
@@ -333,24 +371,17 @@
 
     private async Task FitToViewportAsync()
     {
-        if (_diagram is not null)
-        {
-            try { await _diagram.FitToViewportAsync(); } catch { }
-        }
+        if (_diagram is not null) { try { await _diagram.FitToViewportAsync(); } catch { } }
     }
 
     private void HandleStateChanged()
     {
         foreach (var pair in _nodeMap)
         {
-            if (pair.Key.Text != pair.Value.Name)
-                pair.Key.Text = pair.Value.Name;
+            if (pair.Key.Text != pair.Value.Name) pair.Key.Text = pair.Value.Name;
         }
         _ = InvokeAsync(StateHasChanged);
     }
 
-    public void Dispose()
-    {
-        StudioState.StateChanged -= HandleStateChanged;
-    }
+    public void Dispose() => StudioState.StateChanged -= HandleStateChanged;
 }
