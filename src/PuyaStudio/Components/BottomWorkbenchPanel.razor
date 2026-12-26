@@ -3,10 +3,10 @@
 
 <div class="ps-workbench">
     <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 10px; border-bottom: 1px solid var(--ps-border-subtle);">
-        <TabList SelectedValue="@_activeTab" SelectedValueChanged="OnTabChanged">
-            <Tab Value="problems" Text="@($"Problems ({StudioState.Problems.Count})")" />
-            <Tab Value="console" Text="@($"Console ({StudioState.ConsoleLogs.Count})")" />
-            <Tab Value="output" Text="Output" />
+        <TabList @bind-SelectedIndex="_activeTabIndex">
+            <Tab Text="@($"Problems ({StudioState.Problems.Count})")" />
+            <Tab Text="@($"Console ({StudioState.ConsoleLogs.Count})")" />
+            <Tab Text="Output" />
         </TabList>
 
         <Button Size="ButtonSize.Small"
@@ -16,7 +16,7 @@
     </div>
 
     <div class="ps-workbench-body">
-        @if (_activeTab == "problems")
+        @if (_activeTabIndex == 0)
         {
             @if (StudioState.Problems.Count == 0)
             {
@@ -38,7 +38,7 @@
                 }
             }
         }
-        else if (_activeTab == "console")
+        else if (_activeTabIndex == 1)
         {
             @foreach (var log in StudioState.ConsoleLogs)
             {
@@ -68,7 +68,7 @@
 </div>
 
 @code {
-    private string _activeTab = "problems";
+    private int _activeTabIndex = 0;
 
     protected override void OnInitialized()
     {
@@ -76,12 +76,6 @@
     }
 
     private void HandleStateChanged() => InvokeAsync(StateHasChanged);
-
-    private void OnTabChanged(string? tab)
-    {
-        if (!string.IsNullOrWhiteSpace(tab))
-            _activeTab = tab;
-    }
 
     private void ClearConsole()
     {

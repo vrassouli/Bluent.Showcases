@@ -1,28 +1,31 @@
 @inject StudioStateService StudioState
 
-<div style="display: flex; flex-direction: column; gap: 14px; min-width: 380px;">
-    <div>
-        <Label Text="Asset Name" />
-        <TextField @bind-Value="_name" Placeholder="e.g. VendorOnboarding" />
+<div class="ps-dialog-form">
+    <div class="ps-form-field">
+        <Label Text="Asset Name" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_name" Style="width: 100%;" Placeholder="e.g. VendorOnboarding" />
     </div>
 
-    <div>
-        <Label Text="Asset Type" />
-        <SelectField @bind-Value="_kind">
+    <div class="ps-form-field">
+        <Label Text="Asset Type" Required="LabelRequiredState.Required" />
+        <SelectField @bind-Value="_kind" Style="width: 100%;">
             <option value="@AssetKind.Bpmn">BPMN Flow (.bpmn)</option>
             <option value="@AssetKind.Uin">User Interface (.uin — Phase 1 XML)</option>
             <option value="@AssetKind.Dcn">Data Connector (.dcn)</option>
         </SelectField>
     </div>
 
-    <div>
+    <div class="ps-form-field">
         <Label Text="Description" />
-        <TextField @bind-Value="_summary" Rows="2" Placeholder="Short purpose of this asset..." />
+        <TextField @bind-Value="_summary" Style="width: 100%;" Rows="3" Placeholder="Short purpose of this asset..." />
     </div>
 
-    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
+    <div class="ps-dialog-actions">
         <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
-        <Button Text="Create Asset" Appearance="ButtonAppearance.Primary" OnClick="Create" />
+        <Button Text="Create Asset"
+                Appearance="ButtonAppearance.Primary"
+                disabled="@string.IsNullOrWhiteSpace(_name)"
+                OnClick="Create" />
     </div>
 </div>
 
@@ -35,6 +38,7 @@
 
     private void Create()
     {
+        if (string.IsNullOrWhiteSpace(_name)) return;
         var asset = StudioState.CreateAsset(_name, _kind, _summary);
         Dialog?.Close(asset);
     }

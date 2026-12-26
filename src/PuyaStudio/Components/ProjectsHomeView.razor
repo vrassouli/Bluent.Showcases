@@ -51,10 +51,10 @@ else
         </div>
 
         <div class="ps-home-controls">
-            <TabList SelectedValue="@_filterTab" SelectedValueChanged="OnFilterTabChanged">
-                <Tab Value="all" Text="All Projects" />
-                <Tab Value="recent" Text="Recently Opened" />
-                <Tab Value="starred" Text="Starred" />
+            <TabList @bind-SelectedIndex="_filterTabIndex">
+                <Tab Text="All Projects" />
+                <Tab Text="Recently Opened" />
+                <Tab Text="Starred" />
             </TabList>
 
             <div class="ps-row-gap">
@@ -181,7 +181,7 @@ else
     [Parameter] public EventCallback<StudioProjectModel> OnOpenProject { get; set; }
 
     private static readonly string[] _viewModes = ["List", "Grid"];
-    private string _filterTab = "all";
+    private int _filterTabIndex = 0;
     private string _searchText = string.Empty;
     private string _sortBy = "modified";
     private string _viewMode = "List";
@@ -193,9 +193,9 @@ else
         {
             IEnumerable<StudioProjectModel> query = StudioState.Projects;
 
-            if (_filterTab == "recent")
+            if (_filterTabIndex == 1)
                 query = query.Where(p => p.RecentlyOpened);
-            else if (_filterTab == "starred")
+            else if (_filterTabIndex == 2)
                 query = query.Where(p => p.IsStarred);
 
             if (!string.IsNullOrWhiteSpace(_searchText))
@@ -222,15 +222,9 @@ else
         StudioState.StateChanged += HandleStateChanged;
     }
 
-    private void OnFilterTabChanged(string? value)
-    {
-        if (!string.IsNullOrWhiteSpace(value))
-            _filterTab = value;
-    }
-
     private void ClearFilters()
     {
-        _filterTab = "all";
+        _filterTabIndex = 0;
         _searchText = string.Empty;
     }
 

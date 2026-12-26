@@ -10,15 +10,15 @@
                 <div class="ps-doc-subtitle">@StudioState.ProjectProperties.ProjectName · Discovery, Access Policies &amp; Properties</div>
             </div>
         </div>
-        <TabList SelectedValue="@_section" SelectedValueChanged="OnSectionChanged">
-            <Tab Value="properties" Text="Project Properties" />
-            <Tab Value="discovery" Text="Discovery Catalog" />
-            <Tab Value="policies" Text="Access Policies" />
+        <TabList @bind-SelectedIndex="_sectionIndex">
+            <Tab Text="Project Properties" />
+            <Tab Text="Discovery Catalog" />
+            <Tab Text="Access Policies" />
         </TabList>
     </div>
 
     <div class="ps-doc-body">
-        @if (_section == "properties")
+        @if (_sectionIndex == 0)
         {
             <div class="ps-card" style="max-width: 680px;">
                 <div class="ps-card-title">
@@ -32,7 +32,7 @@
                                 PropertyUpdated="OnPropertyUpdated" />
             </div>
         }
-        else if (_section == "discovery")
+        else if (_sectionIndex == 1)
         {
             <div class="ps-card">
                 <div class="ps-card-title">
@@ -84,12 +84,12 @@
     [Parameter] public CommandManager CommandManager { get; set; } = default!;
     [Parameter] public string InitialSection { get; set; } = "properties";
 
-    private string _section = "properties";
+    private int _sectionIndex = 0;
 
-    public string Title => _section switch
+    public string Title => _sectionIndex switch
     {
-        "discovery" => "Discovery Catalog",
-        "policies" => "Access Policies",
+        1 => "Discovery Catalog",
+        2 => "Access Policies",
         _ => "Project Properties"
     };
 
@@ -100,7 +100,7 @@
     protected override void OnParametersSet()
     {
         if (!string.IsNullOrWhiteSpace(InitialSection))
-            _section = InitialSection;
+            _sectionIndex = InitialSection switch { "discovery" => 1, "policies" => 2, _ => 0 };
     }
 
     public void OnActivated()
@@ -110,12 +110,6 @@
     }
 
     public void OnDeactivated() { }
-
-    private void OnSectionChanged(string? value)
-    {
-        if (!string.IsNullOrWhiteSpace(value))
-            _section = value;
-    }
 
     private Task OnPropertyUpdated()
     {

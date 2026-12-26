@@ -1,28 +1,31 @@
 @inject StudioStateService StudioState
 
-<div style="display: flex; flex-direction: column; gap: 14px; min-width: 380px;">
-    <div>
-        <Label Text="Runner Name" />
-        <TextField @bind-Value="_name" Placeholder="e.g. AP-South Edge Runner" />
+<div class="ps-dialog-form">
+    <div class="ps-form-field">
+        <Label Text="Runner Name" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_name" Style="width: 100%;" Placeholder="e.g. AP-South Edge Runner" />
     </div>
 
-    <div>
-        <Label Text="Region" />
-        <TextField @bind-Value="_region" Placeholder="e.g. ap-southeast-1" />
+    <div class="ps-form-field">
+        <Label Text="Region" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_region" Style="width: 100%;" Placeholder="e.g. ap-southeast-1" />
     </div>
 
-    <div>
+    <div class="ps-form-field">
         <Label Text="Environment" />
-        <SelectField @bind-Value="_environment">
+        <SelectField @bind-Value="_environment" Style="width: 100%;">
             <option value="Production">Production</option>
             <option value="Staging">Staging</option>
             <option value="Development">Development</option>
         </SelectField>
     </div>
 
-    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
+    <div class="ps-dialog-actions">
         <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
-        <Button Text="Register Runner" Appearance="ButtonAppearance.Primary" OnClick="Register" />
+        <Button Text="Register Runner"
+                Appearance="ButtonAppearance.Primary"
+                disabled="@string.IsNullOrWhiteSpace(_name)"
+                OnClick="Register" />
     </div>
 </div>
 
@@ -35,6 +38,7 @@
 
     private void Register()
     {
+        if (string.IsNullOrWhiteSpace(_name)) return;
         var runner = StudioState.RegisterRunner(_name, _region, _environment);
         Dialog?.Close(runner);
     }

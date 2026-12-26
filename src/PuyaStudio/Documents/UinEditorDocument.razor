@@ -74,11 +74,11 @@
                 </div>
 
                 <div class="ps-form-grid">
-                    <div>
+                    <div class="ps-form-field">
                         <Label Text="Request Title" Required="LabelRequiredState.Required" />
                         <TextField @bind-Value="_requestTitle" Placeholder="Q4 Hardware Refresh" />
                     </div>
-                    <div>
+                    <div class="ps-form-field">
                         <Label Text="Department" />
                         <SelectField @bind-Value="_department">
                             <option value="Engineering">Engineering</option>
@@ -87,7 +87,7 @@
                             <option value="Facilities">Facilities</option>
                         </SelectField>
                     </div>
-                    <div>
+                    <div class="ps-form-field">
                         <Label Text="Preferred Supplier (SupplierApi.dcn)" />
                         <SelectField @bind-Value="_supplier">
                             <option value="SUP-1042">Nordic Hardware GmbH (Tier 1)</option>
@@ -95,7 +95,7 @@
                             <option value="SUP-3110">Apex Industrial Supply (Tier 2)</option>
                         </SelectField>
                     </div>
-                    <div>
+                    <div class="ps-form-field">
                         <Label Text="Estimated Total (USD)" />
                         <NumericField @bind-Value="_estimatedTotal" Min="0" Step="100" />
                     </div>
@@ -110,7 +110,7 @@
                     </div>
                 }
 
-                <div style="margin-bottom: 14px;">
+                <div class="ps-form-field" style="margin-bottom: 14px;">
                     <Label Text="Business Justification" />
                     <TextField @bind-Value="_justification" Rows="3" />
                 </div>

@@ -169,7 +169,7 @@ else
         <StartSide>
             <div class="ps-side-rail">
                 <div class="ps-activity-group">
-                    <button type="button" class="ps-rail-item active" @onclick="GoToProjectsHome" title="All Projects">
+                    <button type="button" class="ps-rail-item" @onclick="GoToProjectsHome" title="All Projects">
                         <Icon Value="@FluentIcons.Folder" />
                         <span>Projects</span>
                     </button>
@@ -177,7 +177,14 @@ else
                         <Icon Value="@FluentIcons.Server" />
                         <span>Runners</span>
                     </button>
-                    <DockBar DockName="explorer" Orientation="Orientation.Vertical" aria-label="Explorer Dock Bar" />
+                    <div class="ps-rail-divider" aria-hidden="true"></div>
+                    <button type="button"
+                            class="ps-rail-item @(_explorerDockMode == DockMode.Pinned ? "active" : "")"
+                            @onclick="ToggleExplorer"
+                            title="Project Explorer">
+                        <Icon Value="@FluentIcons.FolderOpen" />
+                        <span>Explorer</span>
+                    </button>
                 </div>
 
                 <div class="ps-activity-group">
@@ -297,6 +304,11 @@ else
         StudioState.OpenProject(project);
         _pendingWorkspaceInit = true;
         StateHasChanged();
+    }
+
+    private void ToggleExplorer()
+    {
+        _explorerDockMode = _explorerDockMode == DockMode.Pinned ? DockMode.Floating : DockMode.Pinned;
     }
 
     private void ToggleWorkbench()

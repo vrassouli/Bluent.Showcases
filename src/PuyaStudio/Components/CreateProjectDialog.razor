@@ -1,14 +1,15 @@
 @inject StudioStateService StudioState
 
-<div style="display: flex; flex-direction: column; gap: 14px; min-width: 420px; padding-top: 4px;">
-    <div>
+<div class="ps-dialog-form">
+    <div class="ps-form-field">
         <Label Text="Project Name" Required="LabelRequiredState.Required" />
-        <TextField @bind-Value="_name" Placeholder="e.g. Inventory Replenishment" />
+        <TextField @bind-Value="_name" Style="width: 100%;" Placeholder="e.g. Inventory Replenishment" />
     </div>
 
-    <div>
+    <div class="ps-form-field">
         <Label Text="Description (optional)" />
         <TextField @bind-Value="_description"
+                   Style="width: 100%;"
                    Rows="3"
                    Placeholder="Briefly describe the workflows, UIs, and connectors in this project..." />
     </div>
@@ -23,7 +24,7 @@
         </div>
     </div>
 
-    <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px; border-top: 1px solid var(--ps-border-subtle);">
+    <div class="ps-dialog-actions">
         <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
         <Button Text="Create Project"
                 Appearance="ButtonAppearance.Primary"
