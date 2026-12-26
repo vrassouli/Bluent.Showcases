@@ -1200,3 +1200,88 @@ html, body {
     margin-top: 2px;
     border-top: 1px solid var(--ps-border-subtle);
 }
+
+/* Inline MDI tab reorder actions (Triangle Left / Triangle Right icon buttons) */
+.ps-mdi-host .bui-mdi-tab-list {
+    position: relative;
+}
+
+.ps-mdi-host .bui-mdi-tab-list:has(> .mdi-tab-order-actions) > .bui-tab-list > .header {
+    padding-inline-end: 64px;
+    box-sizing: border-box;
+}
+
+.ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 6px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    z-index: 2;
+}
+
+.ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button {
+    min-width: 26px;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button > .text {
+    display: none;
+}
+
+.ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button::before {
+    font-family: "FluentSystemIcons-Resizable" !important;
+    font-style: normal;
+    font-weight: normal !important;
+    font-variant: normal;
+    text-transform: none;
+    font-size: 14px;
+    line-height: 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+.ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button:first-child::before {
+    content: "\f4ab";
+}
+
+.ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button:first-child:hover:not(:disabled)::before {
+    content: "\f4aa";
+}
+
+.ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button:nth-child(2)::before {
+    content: "\f4ad";
+}
+
+.ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button:nth-child(2):hover:not(:disabled)::before {
+    content: "\f4ac";
+}
+
+[dir="rtl"] .ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button:first-child::before,
+.rtl .ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button:first-child::before {
+    content: "\f4ad";
+}
+
+[dir="rtl"] .ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button:first-child:hover:not(:disabled)::before,
+.rtl .ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button:first-child:hover:not(:disabled)::before {
+    content: "\f4ac";
+}
+
+[dir="rtl"] .ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button:nth-child(2)::before,
+.rtl .ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button:nth-child(2)::before {
+    content: "\f4ab";
+}
+
+[dir="rtl"] .ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button:nth-child(2):hover:not(:disabled)::before,
+.rtl .ps-mdi-host .bui-mdi-tab-list > .mdi-tab-order-actions > .bui-button:nth-child(2):hover:not(:disabled)::before {
+    content: "\f4aa";
+}
