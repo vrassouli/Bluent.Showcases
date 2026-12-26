@@ -1163,8 +1163,7 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 14px;
-    width: 440px;
-    max-width: calc(100vw - 64px);
+    width: 100%;
     padding-top: 4px;
     box-sizing: border-box;
 }
