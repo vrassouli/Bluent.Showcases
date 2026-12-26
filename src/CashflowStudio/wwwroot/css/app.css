@@ -198,3 +198,9 @@ html, body {
         z-index: 25;
     }
 }
+/* Ensure Bluent Toolbar takes full available width so overflow measurement works accurately */
+.bui-toolbar {
+    width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
+}

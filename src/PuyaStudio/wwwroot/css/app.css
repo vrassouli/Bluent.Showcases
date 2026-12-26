@@ -1056,7 +1056,27 @@ html, body {
     min-height: 40px;
     box-sizing: border-box;
     gap: 10px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+}
+
+.ps-doc-toolbar > .ps-row-gap:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+}
+
+.ps-doc-toolbar > .ps-row-gap:last-child {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+}
+
+.ps-doc-toolbar > .ps-row-gap > .bui-toolbar {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ps-doc-toolbar > .ps-row-gap > .ps-segmented {
     flex-shrink: 0;
 }
 
