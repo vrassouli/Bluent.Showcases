@@ -8,10 +8,21 @@
 
     <div class="ps-form-field">
         <Label Text="Asset Type" Required="LabelRequiredState.Required" />
-        <SelectField @bind-Value="_kind" Style="width: 100%;">
+        <SelectField TValue="AssetKind" Value="@_kind" ValueChanged="OnKindChanged" Style="width: 100%;">
             <option value="@AssetKind.Bpmn">BPMN Flow (.bpmn)</option>
             <option value="@AssetKind.Uin">User Interface (.uin — Phase 1 XML)</option>
             <option value="@AssetKind.Dcn">Data Connector (.dcn)</option>
+        </SelectField>
+    </div>
+
+    <div class="ps-form-field">
+        <Label Text="Folder" />
+        <SelectField @bind-Value="_folderId" Style="width: 100%;">
+            <option value="">Category Root (No Folder)</option>
+            @foreach (var folder in StudioState.GetFolders(_kind))
+            {
+                <option value="@folder.Id">@folder.Name</option>
+            }
         </SelectField>
     </div>
 
@@ -31,15 +42,38 @@
 
 @code {
     [CascadingParameter] public Dialog? Dialog { get; set; }
+    [Parameter] public AssetKind? InitialKind { get; set; }
+    [Parameter] public string? InitialFolderId { get; set; }
 
     private string _name = "VendorOnboarding";
     private AssetKind _kind = AssetKind.Bpmn;
+    private string _folderId = string.Empty;
     private string _summary = "Draft workflow asset created in PuyaStudio.";
+    private bool _initialized;
+
+    protected override void OnParametersSet()
+    {
+        if (!_initialized)
+        {
+            _initialized = true;
+            if (InitialKind.HasValue)
+                _kind = InitialKind.Value;
+            if (!string.IsNullOrWhiteSpace(InitialFolderId) && StudioState.GetFolder(InitialFolderId)?.Kind == _kind)
+                _folderId = InitialFolderId;
+        }
+    }
+
+    private void OnKindChanged(AssetKind nextKind)
+    {
+        _kind = nextKind;
+        if (!string.IsNullOrWhiteSpace(_folderId) && StudioState.GetFolder(_folderId)?.Kind != _kind)
+            _folderId = string.Empty;
+    }
 
     private void Create()
     {
         if (string.IsNullOrWhiteSpace(_name)) return;
-        var asset = StudioState.CreateAsset(_name, _kind, _summary);
+        var asset = StudioState.CreateAsset(_name, _kind, _summary, string.IsNullOrWhiteSpace(_folderId) ? null : _folderId);
         Dialog?.Close(asset);
     }
 }

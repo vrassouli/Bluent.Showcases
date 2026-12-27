@@ -1737,3 +1737,71 @@ html, body {
     background: rgba(197, 15, 31, 0.12);
     color: var(--ps-danger);
 }
+
+/* Independent Config DockPanel, Explorer Filter Bar & Folder Drag-and-Drop */
+.ps-explorer-header {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--ps-border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.ps-explorer-filter-bar {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--ps-border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--ps-surface-subtle);
+    flex-shrink: 0;
+}
+
+.ps-explorer-chips {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.ps-filter-chip {
+    border: 1px solid var(--ps-border);
+    background: var(--ps-surface-panel);
+    color: var(--ps-text-muted);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+
+.ps-filter-chip:hover {
+    border-color: var(--ps-primary);
+    color: var(--ps-text);
+}
+
+.ps-filter-chip.active {
+    border-color: var(--ps-primary);
+    background: rgba(15, 108, 189, 0.12);
+    color: var(--ps-primary);
+    font-weight: 600;
+}
+
+.ps-explorer-empty {
+    padding: 24px 12px;
+    text-align: center;
+}
+
+.ps-explorer-footer {
+    padding: 6px 10px;
+    border-top: 1px solid var(--ps-border-subtle);
+    background: var(--ps-surface-subtle);
+    font-size: 10.5px;
+    color: var(--ps-text-muted);
+    line-height: 1.35;
+    flex-shrink: 0;
+}

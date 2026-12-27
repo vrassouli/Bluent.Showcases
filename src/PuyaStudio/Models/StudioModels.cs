@@ -83,12 +83,20 @@ public enum AssetChangeDecision
     Skipped
 }
 
+public sealed class AssetFolderModel
+{
+    public string Id { get; set; } = string.Empty;
+    public AssetKind Kind { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
 public sealed class StudioAsset
 {
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Extension { get; set; } = string.Empty;
     public AssetKind Kind { get; set; }
+    public string? FolderId { get; set; }
     public int PublishedVersionNumber { get; set; } = 1;
     public string Version { get; set; } = "v1";
     public string? DraftVersion { get; set; }

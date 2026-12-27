@@ -1,0 +1,115 @@
+@implements IDisposable
+@inject StudioStateService StudioState
+
+<div class="ps-explorer">
+    <div class="ps-explorer-header">
+        <div style="min-width: 0;">
+            <div style="font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                @StudioState.ProjectProperties.ProjectName
+            </div>
+            <div class="ps-mono ps-muted" style="font-size: 11px;">@StudioState.ProjectProperties.Slug</div>
+        </div>
+        <Badge Text="@StudioState.ProjectProperties.ReleaseChannel"
+               Color="BadgeColor.Success"
+               Appearance="BadgeAppearance.Tint"
+               Size="BadgeSize.Small" />
+    </div>
+
+    <div class="ps-explorer-list">
+        <div class="ps-explorer-section-label">Workspace</div>
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("overview"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.Home" />
+                <span class="ps-nav-row-name">Project Overview</span>
+            </span>
+            @if (StudioState.PendingCount > 0)
+            {
+                <Badge Text="@StudioState.PendingCount.ToString()" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+            }
+        </button>
+
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("test-workbench"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.Play" />
+                <span class="ps-nav-row-name">Test Workbench</span>
+            </span>
+            <Badge Text="DCN · UIN" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+        </button>
+
+        <div class="ps-explorer-section-label" style="margin-top: 10px;">Integrations &amp; Runtime</div>
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("api-integrations"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.CloudFlow" />
+                <span class="ps-nav-row-name">API Integrations</span>
+            </span>
+            @if (StudioState.ApiIntegrations.Any(a => a.HasPendingUpgrade))
+            {
+                <Badge Text="2.5.0" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+            }
+            else
+            {
+                <Badge Text="@StudioState.ApiIntegrations.Count.ToString()" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+            }
+        </button>
+
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("runners"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.Server" />
+                <span class="ps-nav-row-name">Runners</span>
+            </span>
+            <Badge Text="@($"{StudioState.OnlineRunnerCount}/{StudioState.Runners.Count}")" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+        </button>
+
+        <div class="ps-explorer-section-label" style="margin-top: 10px;">Governance &amp; Settings</div>
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-discovery"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.Globe" />
+                <span class="ps-nav-row-name">Discovery Catalog</span>
+            </span>
+            <Badge Text="@StudioState.DiscoveryCatalog.Count.ToString()" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+        </button>
+
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-policies"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.ShieldLock" />
+                <span class="ps-nav-row-name">Access Policies</span>
+            </span>
+            <Badge Text="@StudioState.AccessPolicies.Count.ToString()" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+        </button>
+
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-contributors"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.People" />
+                <span class="ps-nav-row-name">Contributors</span>
+            </span>
+            <Badge Text="@StudioState.Contributors.Count.ToString()" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+        </button>
+
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-properties"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.Settings" />
+                <span class="ps-nav-row-name">Project Properties</span>
+            </span>
+        </button>
+    </div>
+
+    <div class="ps-explorer-footer">
+        <span>Independent dockable panel · Pin, float, or move via panel menu</span>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback<string> OnOpenSystemView { get; set; }
+
+    protected override void OnInitialized()
+    {
+        StudioState.StateChanged += HandleStateChanged;
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+    }
+}

@@ -1,204 +1,435 @@
 @implements IDisposable
 @inject StudioStateService StudioState
+@inject IToastService ToastService
 
 <div class="ps-explorer">
-    <div style="padding: 8px 10px; border-bottom: 1px solid var(--ps-border-subtle); display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+    <div class="ps-explorer-header">
         <div style="min-width: 0;">
             <div style="font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                 @StudioState.ProjectProperties.ProjectName
             </div>
-            <div class="ps-mono ps-muted" style="font-size: 11px;">@StudioState.ProjectProperties.Slug</div>
+            <div class="ps-mono ps-muted" style="font-size: 11px;">
+                @StudioState.Assets.Count asset(s) · @StudioState.PendingCount draft(s)
+            </div>
         </div>
-        <Button Size="ButtonSize.Small"
-                Appearance="ButtonAppearance.Subtle"
-                Icon="@FluentIcons.Add"
-                Tooltip="New Asset"
-                OnClick="OnNewAssetRequested" />
+        <div class="ps-row-gap" style="gap: 2px; flex-shrink: 0;">
+            <Button Size="ButtonSize.Small"
+                    Appearance="ButtonAppearance.Subtle"
+                    Icon="@FluentIcons.Folder"
+                    Tooltip="New Folder"
+                    OnClick="@(() => OnCreateFolder.InvokeAsync((ActiveKindOrDefault, false)))" />
+            <Button Size="ButtonSize.Small"
+                    Appearance="ButtonAppearance.Subtle"
+                    Icon="@FluentIcons.Add"
+                    Tooltip="New Asset"
+                    OnClick="@(() => OnNewAssetRequested.InvokeAsync((ActiveKindOrDefault, null)))" />
+        </div>
+    </div>
+
+    <div class="ps-explorer-filter-bar">
+        <TextField @bind-Value="_searchQuery"
+                   Placeholder="Filter assets or folders..."
+                   BindValueEvent="BindValueEvent.OnInput"
+                   Style="width: 100%;" />
+        <div class="ps-explorer-chips" role="group" aria-label="Asset filters">
+            <button type="button" class="ps-filter-chip @(_kindFilter is null && !_draftsOnly ? "active" : "")" @onclick="ClearFilters">All</button>
+            <button type="button" class="ps-filter-chip @(_kindFilter == AssetKind.Bpmn ? "active" : "")" @onclick="@(() => ToggleKindFilter(AssetKind.Bpmn))">.bpmn</button>
+            <button type="button" class="ps-filter-chip @(_kindFilter == AssetKind.Uin ? "active" : "")" @onclick="@(() => ToggleKindFilter(AssetKind.Uin))">.uin</button>
+            <button type="button" class="ps-filter-chip @(_kindFilter == AssetKind.Dcn ? "active" : "")" @onclick="@(() => ToggleKindFilter(AssetKind.Dcn))">.dcn</button>
+            <button type="button" class="ps-filter-chip @(_draftsOnly ? "active" : "")" @onclick="@(() => _draftsOnly = !_draftsOnly)">Drafts</button>
+        </div>
     </div>
 
     <div class="ps-explorer-list">
-        <div class="ps-explorer-section-label">Workspace Assets</div>
-        <Tree aria-label="Project Assets" ToggleSubItemsOnClick="true">
-            <TreeItem Title="Flows (.bpmn)" Icon="@FluentIcons.Folder" ExpandedIcon="@FluentIcons.FolderOpen" Expanded="true">
-                @foreach (var asset in StudioState.Assets.Where(a => a.Kind == AssetKind.Bpmn))
+        @if (!HasAnyVisibleResults)
+        {
+            <div class="ps-explorer-empty">
+                <div style="font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">No matching assets</div>
+                <div class="ps-muted" style="font-size: 11.5px; margin-bottom: 10px;">Adjust your filter or create a new asset.</div>
+                <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" Text="Clear Filters" OnClick="ClearFilters" />
+            </div>
+        }
+        else
+        {
+            <Tree aria-label="Project Assets"
+                  ToggleSubItemsOnClick="true"
+                  Draggable="true"
+                  CanDrag="CanDragNode"
+                  CanDrop="CanDropNode"
+                  OnItemDrop="HandleTreeItemDrop">
+                @foreach (var kind in VisibleKinds)
                 {
-                    var captured = asset;
-                    <TreeItem Title="@captured.FileName"
-                              Icon="@FluentIcons.Flow"
-                              OnClick="@(() => OnOpenAsset.InvokeAsync(captured))">
-                        <ItemTemplate>
-                            <div class="ps-asset-tree-row">
-                                <span class="ps-nav-row-name">@captured.FileName</span>
-                                <div class="ps-asset-tree-right">
-                                    @if (captured.IsDraft)
-                                    {
-                                        <Badge Text="@captured.VersionBadge" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-                                    }
-                                    else
-                                    {
-                                        <Badge Text="@captured.Version" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-                                    }
-                                    <div class="ps-asset-actions" @onclick:stopPropagation="true">
-                                        <button type="button" class="ps-tree-action-btn" title="Rename @captured.FileName" @onclick="@(() => OnRenameAsset.InvokeAsync(captured))">
-                                            <Icon Value="@FluentIcons.Edit" />
-                                        </button>
-                                        <button type="button" class="ps-tree-action-btn danger" title="Delete @captured.FileName" @onclick="@(() => OnDeleteAsset.InvokeAsync(captured))">
-                                            <Icon Value="@FluentIcons.Delete" />
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </ItemTemplate>
-                    </TreeItem>
-                }
-            </TreeItem>
+                    var capturedKind = kind;
+                    var categoryAssets = GetFilteredAssets(capturedKind).ToList();
+                    var totalCategoryCount = StudioState.Assets.Count(a => a.Kind == capturedKind);
+                    var categoryFolders = GetVisibleFolders(capturedKind).ToList();
+                    var rootAssets = categoryAssets.Where(a => string.IsNullOrWhiteSpace(a.FolderId)).ToList();
 
-            <TreeItem Title="User Interfaces (.uin)" Icon="@FluentIcons.Folder" ExpandedIcon="@FluentIcons.FolderOpen" Expanded="true">
-                @foreach (var asset in StudioState.Assets.Where(a => a.Kind == AssetKind.Uin))
-                {
-                    var captured = asset;
-                    <TreeItem Title="@captured.FileName"
-                              Icon="@FluentIcons.WindowDevTools"
-                              OnClick="@(() => OnOpenAsset.InvokeAsync(captured))">
+                    <TreeItem @key="@($"cat-{capturedKind}")"
+                              Title="@GetCategoryTitle(capturedKind)"
+                              Icon="@FluentIcons.Folder"
+                              ExpandedIcon="@FluentIcons.FolderOpen"
+                              Expanded="true"
+                              Data="@(new CategoryNode(capturedKind))">
                         <ItemTemplate>
-                            <div class="ps-asset-tree-row">
-                                <span class="ps-nav-row-name">@captured.FileName</span>
-                                <div class="ps-asset-tree-right">
-                                    @if (captured.IsDraft)
-                                    {
-                                        <Badge Text="@captured.VersionBadge" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-                                    }
-                                    <div class="ps-asset-actions" @onclick:stopPropagation="true">
-                                        <button type="button" class="ps-tree-action-btn" title="Rename @captured.FileName" @onclick="@(() => OnRenameAsset.InvokeAsync(captured))">
-                                            <Icon Value="@FluentIcons.Edit" />
-                                        </button>
-                                        <button type="button" class="ps-tree-action-btn danger" title="Delete @captured.FileName" @onclick="@(() => OnDeleteAsset.InvokeAsync(captured))">
-                                            <Icon Value="@FluentIcons.Delete" />
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </ItemTemplate>
-                    </TreeItem>
-                }
-            </TreeItem>
-
-            <TreeItem Title="Data Connectors (.dcn)" Icon="@FluentIcons.Folder" ExpandedIcon="@FluentIcons.FolderOpen" Expanded="true">
-                @foreach (var asset in StudioState.Assets.Where(a => a.Kind == AssetKind.Dcn))
-                {
-                    var captured = asset;
-                    <TreeItem Title="@captured.FileName"
-                              Icon="@FluentIcons.PlugConnected"
-                              OnClick="@(() => OnOpenAsset.InvokeAsync(captured))">
-                        <ItemTemplate>
-                            <div class="ps-asset-tree-row">
-                                <span class="ps-nav-row-name">@captured.FileName</span>
-                                <div class="ps-asset-tree-right">
-                                    @if (captured.IsDraft)
-                                    {
-                                        <Badge Text="@captured.VersionBadge"
-                                               Color="@(captured.Lifecycle == AssetLifecycle.DraftNew ? BadgeColor.Informative : BadgeColor.Warning)"
+                            <ContextMenu aria-label="@($"{GetCategoryTitle(capturedKind)} actions")">
+                                <ChildContent>
+                                    <div class="ps-asset-tree-row">
+                                        <span class="ps-nav-row-name" style="font-weight: 600;">@GetCategoryTitle(capturedKind)</span>
+                                        <Badge Text="@(HasActiveFilter ? $"{categoryAssets.Count}/{totalCategoryCount}" : totalCategoryCount.ToString())"
+                                               Color="BadgeColor.Subtle"
                                                Appearance="BadgeAppearance.Tint"
                                                Size="BadgeSize.Small" />
-                                    }
-                                    <div class="ps-asset-actions" @onclick:stopPropagation="true">
-                                        <button type="button" class="ps-tree-action-btn" title="Rename @captured.FileName" @onclick="@(() => OnRenameAsset.InvokeAsync(captured))">
-                                            <Icon Value="@FluentIcons.Edit" />
-                                        </button>
-                                        <button type="button" class="ps-tree-action-btn danger" title="Delete @captured.FileName" @onclick="@(() => OnDeleteAsset.InvokeAsync(captured))">
-                                            <Icon Value="@FluentIcons.Delete" />
-                                        </button>
                                     </div>
-                                </div>
-                            </div>
+                                </ChildContent>
+                                <Items>
+                                    <MenuItem Title="@($"New {GetKindShortName(capturedKind)} Asset")"
+                                              Icon="@FluentIcons.Add"
+                                              OnClick="@(() => OnNewAssetRequested.InvokeAsync((capturedKind, null)))" />
+                                    <MenuItem Title="New Folder"
+                                              Icon="@FluentIcons.Folder"
+                                              OnClick="@(() => OnCreateFolder.InvokeAsync((capturedKind, true)))" />
+                                </Items>
+                            </ContextMenu>
                         </ItemTemplate>
+                        <ChildContent>
+                            @foreach (var folder in categoryFolders)
+                            {
+                                var capturedFolder = folder;
+                                var folderAssets = categoryAssets.Where(a => a.FolderId == capturedFolder.Id).ToList();
+                                <TreeItem @key="@capturedFolder.Id"
+                                          Title="@capturedFolder.Name"
+                                          Icon="@FluentIcons.Folder"
+                                          ExpandedIcon="@FluentIcons.FolderOpen"
+                                          Expanded="true"
+                                          Expandable="@(folderAssets.Count == 0)"
+                                          Data="@(new FolderNode(capturedFolder.Id, capturedFolder.Kind, capturedFolder.Name))">
+                                    <ItemTemplate>
+                                        <ContextMenu aria-label="@($"{capturedFolder.Name} folder actions")">
+                                            <ChildContent>
+                                                <div class="ps-asset-tree-row">
+                                                    <span class="ps-nav-row-name">@capturedFolder.Name</span>
+                                                    <div class="ps-asset-tree-right">
+                                                        <Badge Text="@folderAssets.Count.ToString()"
+                                                               Color="BadgeColor.Subtle"
+                                                               Appearance="BadgeAppearance.Tint"
+                                                               Size="BadgeSize.Small" />
+                                                        <div class="ps-asset-actions" @onclick:stopPropagation="true">
+                                                            <button type="button" class="ps-tree-action-btn" title="New asset in @capturedFolder.Name" @onclick="@(() => OnNewAssetRequested.InvokeAsync((capturedFolder.Kind, capturedFolder.Id)))">
+                                                                <Icon Value="@FluentIcons.Add" />
+                                                            </button>
+                                                            <button type="button" class="ps-tree-action-btn" title="Rename @capturedFolder.Name" @onclick="@(() => OnRenameFolder.InvokeAsync(capturedFolder))">
+                                                                <Icon Value="@FluentIcons.Edit" />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </ChildContent>
+                                            <Items>
+                                                <MenuItem Title="New Asset Here"
+                                                          Icon="@FluentIcons.Add"
+                                                          OnClick="@(() => OnNewAssetRequested.InvokeAsync((capturedFolder.Kind, capturedFolder.Id)))" />
+                                                <MenuItem Title="Rename Folder"
+                                                          Icon="@FluentIcons.Edit"
+                                                          OnClick="@(() => OnRenameFolder.InvokeAsync(capturedFolder))" />
+                                                <MenuDivider />
+                                                <MenuItem Title="Delete Folder"
+                                                          Icon="@FluentIcons.Delete"
+                                                          OnClick="@(() => OnDeleteFolder.InvokeAsync(capturedFolder))" />
+                                            </Items>
+                                        </ContextMenu>
+                                    </ItemTemplate>
+                                    <ChildContent>
+                                        @foreach (var asset in folderAssets)
+                                        {
+                                            @RenderAssetTreeItem(asset)
+                                        }
+                                    </ChildContent>
+                                </TreeItem>
+                            }
+
+                            @foreach (var asset in rootAssets)
+                            {
+                                @RenderAssetTreeItem(asset)
+                            }
+                        </ChildContent>
                     </TreeItem>
                 }
-            </TreeItem>
-        </Tree>
+            </Tree>
+        }
+    </div>
 
-        <div class="ps-explorer-section-label" style="margin-top: 10px;">Project Configuration</div>
-        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("overview"))">
-            <span class="ps-nav-row-left">
-                <Icon Value="@FluentIcons.Home" />
-                <span class="ps-nav-row-name">Project Overview</span>
-            </span>
-            @if (StudioState.PendingCount > 0)
-            {
-                <Badge Text="@StudioState.PendingCount.ToString()" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-            }
-        </button>
-
-        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("test-workbench"))">
-            <span class="ps-nav-row-left">
-                <Icon Value="@FluentIcons.Play" />
-                <span class="ps-nav-row-name">Test Workbench</span>
-            </span>
-            <Badge Text="DCN · UIN" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-        </button>
-
-        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("api-integrations"))">
-            <span class="ps-nav-row-left">
-                <Icon Value="@FluentIcons.CloudFlow" />
-                <span class="ps-nav-row-name">API Integrations</span>
-            </span>
-            @if (StudioState.ApiIntegrations.Any(a => a.HasPendingUpgrade))
-            {
-                <Badge Text="2.5.0" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-            }
-        </button>
-
-        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("runners"))">
-            <span class="ps-nav-row-left">
-                <Icon Value="@FluentIcons.Server" />
-                <span class="ps-nav-row-name">Runners</span>
-            </span>
-            <Badge Text="@($"{StudioState.OnlineRunnerCount}/{StudioState.Runners.Count}")" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-        </button>
-
-        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-discovery"))">
-            <span class="ps-nav-row-left">
-                <Icon Value="@FluentIcons.Globe" />
-                <span class="ps-nav-row-name">Discovery Catalog</span>
-            </span>
-            <Badge Text="@StudioState.DiscoveryCatalog.Count.ToString()" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-        </button>
-
-        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-policies"))">
-            <span class="ps-nav-row-left">
-                <Icon Value="@FluentIcons.ShieldLock" />
-                <span class="ps-nav-row-name">Access Policies</span>
-            </span>
-        </button>
-
-        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-contributors"))">
-            <span class="ps-nav-row-left">
-                <Icon Value="@FluentIcons.People" />
-                <span class="ps-nav-row-name">Contributors</span>
-            </span>
-            <Badge Text="@StudioState.Contributors.Count.ToString()" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-        </button>
-
-        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-properties"))">
-            <span class="ps-nav-row-left">
-                <Icon Value="@FluentIcons.Settings" />
-                <span class="ps-nav-row-name">Project Properties</span>
-            </span>
-        </button>
+    <div class="ps-explorer-footer">
+        <span>Right-click for actions · Drag assets within their category to move folders</span>
     </div>
 </div>
 
 @code {
+    private sealed record CategoryNode(AssetKind Kind);
+    private sealed record FolderNode(string FolderId, AssetKind Kind, string Name);
+    private sealed record AssetNode(string AssetId, AssetKind Kind, string? FolderId, string FileName);
+
     [Parameter] public EventCallback<StudioAsset> OnOpenAsset { get; set; }
     [Parameter] public EventCallback<StudioAsset> OnRenameAsset { get; set; }
     [Parameter] public EventCallback<StudioAsset> OnDeleteAsset { get; set; }
-    [Parameter] public EventCallback<string> OnOpenSystemView { get; set; }
-    [Parameter] public EventCallback OnNewAssetRequested { get; set; }
+    [Parameter] public EventCallback<StudioAsset> OnPublishAsset { get; set; }
+    [Parameter] public EventCallback<StudioAsset> OnRevertAsset { get; set; }
+    [Parameter] public EventCallback<StudioAsset> OnTestAsset { get; set; }
+    [Parameter] public EventCallback<(AssetKind Kind, string? FolderId)> OnNewAssetRequested { get; set; }
+    [Parameter] public EventCallback<(AssetKind Kind, bool LockKind)> OnCreateFolder { get; set; }
+    [Parameter] public EventCallback<AssetFolderModel> OnRenameFolder { get; set; }
+    [Parameter] public EventCallback<AssetFolderModel> OnDeleteFolder { get; set; }
+
+    private string _searchQuery = string.Empty;
+    private AssetKind? _kindFilter;
+    private bool _draftsOnly;
+
+    private AssetKind ActiveKindOrDefault => _kindFilter ?? AssetKind.Bpmn;
+
+    private bool HasActiveFilter =>
+        !string.IsNullOrWhiteSpace(_searchQuery) || _kindFilter.HasValue || _draftsOnly;
+
+    private IEnumerable<AssetKind> VisibleKinds
+    {
+        get
+        {
+            if (_kindFilter.HasValue)
+            {
+                yield return _kindFilter.Value;
+                yield break;
+            }
+            yield return AssetKind.Bpmn;
+            yield return AssetKind.Uin;
+            yield return AssetKind.Dcn;
+        }
+    }
+
+    private bool HasAnyVisibleResults =>
+        !HasActiveFilter ||
+        VisibleKinds.Any(k => GetFilteredAssets(k).Any() || (!string.IsNullOrWhiteSpace(_searchQuery) && GetVisibleFolders(k).Any()));
 
     protected override void OnInitialized()
     {
         StudioState.StateChanged += HandleStateChanged;
     }
+
+    private RenderFragment RenderAssetTreeItem(StudioAsset asset) => __builder =>
+    {
+        var captured = asset;
+        var sameKindFolders = StudioState.GetFolders(captured.Kind);
+        <TreeItem @key="@captured.Id"
+                  Title="@captured.FileName"
+                  Icon="@GetAssetIcon(captured.Kind)"
+                  Data="@(new AssetNode(captured.Id, captured.Kind, captured.FolderId, captured.FileName))"
+                  OnClick="@(() => OnOpenAsset.InvokeAsync(captured))">
+            <ItemTemplate>
+                <ContextMenu aria-label="@($"{captured.FileName} actions")">
+                    <ChildContent>
+                        <div class="ps-asset-tree-row">
+                            <span class="ps-nav-row-name">@captured.FileName</span>
+                            <div class="ps-asset-tree-right">
+                                @if (captured.IsDraft)
+                                {
+                                    <Badge Text="@captured.VersionBadge"
+                                           Color="@(captured.Lifecycle == AssetLifecycle.DraftNew ? BadgeColor.Informative : BadgeColor.Warning)"
+                                           Appearance="BadgeAppearance.Tint"
+                                           Size="BadgeSize.Small" />
+                                }
+                                else if (captured.Kind == AssetKind.Bpmn)
+                                {
+                                    <Badge Text="@captured.Version"
+                                           Color="BadgeColor.Subtle"
+                                           Appearance="BadgeAppearance.Tint"
+                                           Size="BadgeSize.Small" />
+                                }
+                                <div class="ps-asset-actions" @onclick:stopPropagation="true">
+                                    <button type="button" class="ps-tree-action-btn" title="Rename @captured.FileName" @onclick="@(() => OnRenameAsset.InvokeAsync(captured))">
+                                        <Icon Value="@FluentIcons.Edit" />
+                                    </button>
+                                    <button type="button" class="ps-tree-action-btn danger" title="Delete @captured.FileName" @onclick="@(() => OnDeleteAsset.InvokeAsync(captured))">
+                                        <Icon Value="@FluentIcons.Delete" />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </ChildContent>
+                    <Items>
+                        <MenuItem Title="Open"
+                                  Icon="@FluentIcons.FolderOpen"
+                                  OnClick="@(() => OnOpenAsset.InvokeAsync(captured))" />
+                        @if (captured.Kind is AssetKind.Dcn or AssetKind.Uin)
+                        {
+                            <MenuItem Title="Test in Workbench"
+                                      Icon="@FluentIcons.Play"
+                                      OnClick="@(() => OnTestAsset.InvokeAsync(captured))" />
+                        }
+                        @if (captured.IsDraft)
+                        {
+                            <MenuDivider />
+                            <MenuItem Title="Publish"
+                                      Icon="@FluentIcons.CloudArrowUp"
+                                      OnClick="@(() => OnPublishAsset.InvokeAsync(captured))" />
+                            <MenuItem Title="Revert Draft"
+                                      Icon="@FluentIcons.ArrowSync"
+                                      OnClick="@(() => OnRevertAsset.InvokeAsync(captured))" />
+                        }
+                        <MenuDivider />
+                        <MenuItem Title="Move to Folder" Icon="@FluentIcons.Folder">
+                            <MenuList aria-label="Target folder">
+                                <MenuItem Title="@($"{GetKindShortName(captured.Kind)} Root")"
+                                          Checked="@string.IsNullOrWhiteSpace(captured.FolderId)"
+                                          disabled="@string.IsNullOrWhiteSpace(captured.FolderId)"
+                                          OnClick="@(() => MoveAssetViaMenu(captured, null))" />
+                                @if (sameKindFolders.Count > 0)
+                                {
+                                    <MenuDivider />
+                                    @foreach (var targetFolder in sameKindFolders)
+                                    {
+                                        var capturedTarget = targetFolder;
+                                        var isCurrent = captured.FolderId == capturedTarget.Id;
+                                        <MenuItem Title="@capturedTarget.Name"
+                                                  Checked="@isCurrent"
+                                                  disabled="@isCurrent"
+                                                  OnClick="@(() => MoveAssetViaMenu(captured, capturedTarget.Id))" />
+                                    }
+                                }
+                            </MenuList>
+                        </MenuItem>
+                        <MenuDivider />
+                        <MenuItem Title="Rename"
+                                  Icon="@FluentIcons.Edit"
+                                  OnClick="@(() => OnRenameAsset.InvokeAsync(captured))" />
+                        <MenuItem Title="Delete"
+                                  Icon="@FluentIcons.Delete"
+                                  OnClick="@(() => OnDeleteAsset.InvokeAsync(captured))" />
+                    </Items>
+                </ContextMenu>
+            </ItemTemplate>
+        </TreeItem>
+    };
+
+    private IEnumerable<StudioAsset> GetFilteredAssets(AssetKind kind)
+    {
+        var query = StudioState.Assets.Where(a => a.Kind == kind);
+        if (_draftsOnly)
+            query = query.Where(a => a.IsDraft);
+
+        if (!string.IsNullOrWhiteSpace(_searchQuery))
+        {
+            var q = _searchQuery.Trim();
+            query = query.Where(a =>
+                a.FileName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                a.Summary.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (StudioState.GetFolder(a.FolderId)?.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        return query.OrderBy(a => a.FileName, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private IEnumerable<AssetFolderModel> GetVisibleFolders(AssetKind kind)
+    {
+        var folders = StudioState.GetFolders(kind);
+        if (!HasActiveFilter)
+            return folders;
+
+        var filteredAssets = GetFilteredAssets(kind).ToList();
+        var q = _searchQuery.Trim();
+        return folders.Where(f =>
+            filteredAssets.Any(a => a.FolderId == f.Id) ||
+            (!_draftsOnly && !string.IsNullOrWhiteSpace(q) && f.Name.Contains(q, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private void ToggleKindFilter(AssetKind kind)
+    {
+        _kindFilter = _kindFilter == kind ? null : kind;
+    }
+
+    private void ClearFilters()
+    {
+        _searchQuery = string.Empty;
+        _kindFilter = null;
+        _draftsOnly = false;
+    }
+
+    private bool CanDragNode(object data) => data is AssetNode;
+
+    private bool CanDropNode(object source, object target)
+    {
+        if (source is not AssetNode assetNode)
+            return false;
+
+        return target switch
+        {
+            FolderNode folderNode => folderNode.Kind == assetNode.Kind && assetNode.FolderId != folderNode.FolderId,
+            CategoryNode categoryNode => categoryNode.Kind == assetNode.Kind && !string.IsNullOrWhiteSpace(assetNode.FolderId),
+            AssetNode targetAsset => targetAsset.Kind == assetNode.Kind && targetAsset.FolderId != assetNode.FolderId,
+            _ => false
+        };
+    }
+
+    private void HandleTreeItemDrop(DndContext dnd)
+    {
+        if (dnd.Data is not AssetNode sourceAsset || dnd.Target is null)
+            return;
+
+        string? targetFolderId = dnd.Target switch
+        {
+            FolderNode f when f.Kind == sourceAsset.Kind => f.FolderId,
+            CategoryNode c when c.Kind == sourceAsset.Kind => null,
+            AssetNode a when a.Kind == sourceAsset.Kind => a.FolderId,
+            _ => "__invalid__"
+        };
+
+        if (targetFolderId == "__invalid__")
+        {
+            ToastService.ShowWarning("Cannot Move Asset", "Assets can only be moved within folders of the same asset type.");
+            return;
+        }
+
+        var (success, error, targetName) = StudioState.MoveAssetToFolder(sourceAsset.AssetId, targetFolderId);
+        if (success)
+        {
+            ToastService.ShowSuccess("Asset Moved", $"Moved '{sourceAsset.FileName}' to {targetName}.");
+        }
+        else if (!string.IsNullOrWhiteSpace(error))
+        {
+            ToastService.ShowWarning("Move Cancelled", error);
+        }
+    }
+
+    private void MoveAssetViaMenu(StudioAsset asset, string? targetFolderId)
+    {
+        var (success, error, targetName) = StudioState.MoveAssetToFolder(asset.Id, targetFolderId);
+        if (success)
+        {
+            ToastService.ShowSuccess("Asset Moved", $"Moved '{asset.FileName}' to {targetName}.");
+        }
+        else if (!string.IsNullOrWhiteSpace(error))
+        {
+            ToastService.ShowWarning("Move Cancelled", error);
+        }
+    }
+
+    private static string GetCategoryTitle(AssetKind kind) => kind switch
+    {
+        AssetKind.Bpmn => "Flows (.bpmn)",
+        AssetKind.Uin => "User Interfaces (.uin)",
+        _ => "Data Connectors (.dcn)"
+    };
+
+    private static string GetKindShortName(AssetKind kind) => kind switch
+    {
+        AssetKind.Bpmn => "BPMN",
+        AssetKind.Uin => "UIN",
+        _ => "DCN"
+    };
+
+    private static IconDefinition GetAssetIcon(AssetKind kind) => kind switch
+    {
+        AssetKind.Bpmn => FluentIcons.Flow,
+        AssetKind.Uin => FluentIcons.WindowDevTools,
+        _ => FluentIcons.PlugConnected
+    };
 
     private void HandleStateChanged() => InvokeAsync(StateHasChanged);
 

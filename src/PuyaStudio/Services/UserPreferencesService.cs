@@ -228,6 +228,7 @@ public sealed class UserPreferencesService(IUserPreferencesStore store) : IAsync
         }
 
         placements.TryAdd("explorer", "explorer");
+        placements.TryAdd("config", "explorer");
         placements.TryAdd("workbench", "workbench");
         prefs.PanelPlacements = placements;
 

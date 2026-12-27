@@ -19,6 +19,7 @@ public sealed class StudioStateService
     public string ActiveInvitationEmail { get; private set; } = "m.hosseini@puyastudio.dev";
     public ContributorRole ActiveInvitationRole { get; private set; } = ContributorRole.Editor;
     public string ActiveInvitationProjectName { get; private set; } = "Order Management";
+    public List<AssetFolderModel> Folders { get; } = [];
     public List<StudioAsset> Assets { get; } = [];
     public List<RunnerNodeModel> Runners { get; } = [];
     public List<ApiIntegrationModel> ApiIntegrations { get; } = [];
@@ -286,6 +287,97 @@ public sealed class StudioStateService
         NotifyChanged();
     }
 
+    public AssetFolderModel? GetFolder(string? folderId) =>
+        string.IsNullOrWhiteSpace(folderId) ? null : Folders.FirstOrDefault(f => f.Id == folderId);
+
+    public IReadOnlyList<AssetFolderModel> GetFolders(AssetKind kind) =>
+        Folders.Where(f => f.Kind == kind).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
+    public (AssetFolderModel? Folder, string? Error) CreateFolder(AssetKind kind, string name)
+    {
+        var trimmed = name.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+            return (null, "Folder name is required.");
+
+        if (Folders.Any(f => f.Kind == kind && string.Equals(f.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
+            return (null, $"A folder named '{trimmed}' already exists in this category.");
+
+        var folder = new AssetFolderModel
+        {
+            Id = $"folder-{kind.ToString().ToLowerInvariant()}-{Guid.NewGuid().ToString("N")[..6]}",
+            Kind = kind,
+            Name = trimmed
+        };
+
+        Folders.Add(folder);
+        AddConsoleLog("Explorer", "INFO", $"Created folder '{folder.Name}' under {kind.ToString().ToUpperInvariant()} assets.");
+        NotifyChanged();
+        return (folder, null);
+    }
+
+    public (bool Success, string? Error) RenameFolder(string folderId, string newName)
+    {
+        var folder = GetFolder(folderId);
+        if (folder is null) return (false, "Folder not found.");
+
+        var trimmed = newName.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+            return (false, "Folder name is required.");
+
+        if (Folders.Any(f => f.Id != folder.Id && f.Kind == folder.Kind && string.Equals(f.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
+            return (false, $"A folder named '{trimmed}' already exists in this category.");
+
+        var oldName = folder.Name;
+        folder.Name = trimmed;
+        AddConsoleLog("Explorer", "INFO", $"Renamed folder '{oldName}' to '{folder.Name}'.");
+        NotifyChanged();
+        return (true, null);
+    }
+
+    public void DeleteFolder(string folderId)
+    {
+        var folder = GetFolder(folderId);
+        if (folder is null) return;
+
+        var movedCount = 0;
+        foreach (var asset in Assets.Where(a => a.FolderId == folder.Id))
+        {
+            asset.FolderId = null;
+            movedCount++;
+        }
+
+        Folders.Remove(folder);
+        AddConsoleLog("Explorer", "WARN", $"Removed folder '{folder.Name}' ({movedCount} asset(s) moved to category root).");
+        NotifyChanged();
+    }
+
+    public (bool Success, string? Error, string TargetName) MoveAssetToFolder(string assetId, string? targetFolderId)
+    {
+        var asset = GetAsset(assetId);
+        if (asset is null) return (false, "Asset not found.", string.Empty);
+
+        if (string.IsNullOrWhiteSpace(targetFolderId))
+        {
+            if (asset.FolderId is null) return (false, "Asset is already in the category root.", "Root");
+            asset.FolderId = null;
+            AddConsoleLog("Explorer", "INFO", $"Moved '{asset.FileName}' to {asset.Kind.ToString().ToUpperInvariant()} root.");
+            NotifyChanged();
+            return (true, null, $"{asset.Kind.ToString().ToUpperInvariant()} root");
+        }
+
+        var folder = GetFolder(targetFolderId);
+        if (folder is null) return (false, "Target folder not found.", string.Empty);
+        if (folder.Kind != asset.Kind)
+            return (false, $"Cannot move a {asset.Extension} file into a {folder.Kind.ToString().ToUpperInvariant()} folder.", string.Empty);
+        if (asset.FolderId == folder.Id)
+            return (false, $"'{asset.FileName}' is already inside '{folder.Name}'.", folder.Name);
+
+        asset.FolderId = folder.Id;
+        AddConsoleLog("Explorer", "INFO", $"Moved '{asset.FileName}' to folder '{folder.Name}'.");
+        NotifyChanged();
+        return (true, null, folder.Name);
+    }
+
     private static void ApplyPublishToAsset(StudioAsset asset)
     {
         if (asset.Kind == AssetKind.Bpmn)
@@ -311,7 +403,7 @@ public sealed class StudioStateService
         asset.ModifiedAt = "Published just now";
     }
 
-    public StudioAsset CreateAsset(string name, AssetKind kind, string summary)
+    public StudioAsset CreateAsset(string name, AssetKind kind, string summary, string? folderId = null)
     {
         var cleanName = new string(name.Where(c => char.IsLetterOrDigit(c) || c == '_' || c == '-').ToArray());
         if (string.IsNullOrWhiteSpace(cleanName))
@@ -366,6 +458,7 @@ public sealed class StudioStateService
             Name = cleanName,
             Extension = ext,
             Kind = kind,
+            FolderId = (!string.IsNullOrWhiteSpace(folderId) && GetFolder(folderId)?.Kind == kind) ? folderId : null,
             PublishedVersionNumber = 0,
             Version = "Draft",
             DraftVersion = "Draft",
@@ -1130,11 +1223,22 @@ public sealed class StudioStateService
 </DataConnector>
 """;
 
+        Folders.AddRange(
+        [
+            new AssetFolderModel { Id = "folder-bpmn-procurement", Kind = AssetKind.Bpmn, Name = "Core Procurement" },
+            new AssetFolderModel { Id = "folder-bpmn-finance", Kind = AssetKind.Bpmn, Name = "Finance & AP" },
+            new AssetFolderModel { Id = "folder-uin-procurement", Kind = AssetKind.Uin, Name = "Procurement Forms" },
+            new AssetFolderModel { Id = "folder-uin-vendors", Kind = AssetKind.Uin, Name = "Vendor Views" },
+            new AssetFolderModel { Id = "folder-dcn-external", Kind = AssetKind.Dcn, Name = "External APIs" },
+            new AssetFolderModel { Id = "folder-dcn-internal", Kind = AssetKind.Dcn, Name = "Internal Databases" }
+        ]);
+
         Assets.AddRange(
         [
             new StudioAsset
             {
                 Id = "bpmn-order-fulfillment",
+                FolderId = "folder-bpmn-procurement",
                 Name = "OrderFulfillment",
                 Extension = ".bpmn",
                 Kind = AssetKind.Bpmn,
@@ -1153,6 +1257,7 @@ public sealed class StudioStateService
             new StudioAsset
             {
                 Id = "bpmn-invoice-approval",
+                FolderId = "folder-bpmn-finance",
                 Name = "InvoiceApproval",
                 Extension = ".bpmn",
                 Kind = AssetKind.Bpmn,
@@ -1170,6 +1275,7 @@ public sealed class StudioStateService
             new StudioAsset
             {
                 Id = "uin-purchase-request",
+                FolderId = "folder-uin-procurement",
                 Name = "PurchaseRequest",
                 Extension = ".uin",
                 Kind = AssetKind.Uin,
@@ -1188,6 +1294,7 @@ public sealed class StudioStateService
             new StudioAsset
             {
                 Id = "uin-supplier-details",
+                FolderId = "folder-uin-vendors",
                 Name = "SupplierDetails",
                 Extension = ".uin",
                 Kind = AssetKind.Uin,
@@ -1205,6 +1312,7 @@ public sealed class StudioStateService
             new StudioAsset
             {
                 Id = "dcn-supplier-api",
+                FolderId = "folder-dcn-external",
                 Name = "SupplierApi",
                 Extension = ".dcn",
                 Kind = AssetKind.Dcn,
@@ -1223,6 +1331,7 @@ public sealed class StudioStateService
             new StudioAsset
             {
                 Id = "dcn-erp-inventory",
+                FolderId = "folder-dcn-internal",
                 Name = "ErpInventoryDb",
                 Extension = ".dcn",
                 Kind = AssetKind.Dcn,

@@ -1,0 +1,99 @@
+@inject StudioStateService StudioState
+
+<div class="ps-dialog-form" style="min-width: 390px;">
+    @if (ExistingFolder is null)
+    {
+        <div class="ps-form-field">
+            <Label Text="Asset Category" Required="LabelRequiredState.Required" />
+            <SelectField @bind-Value="_kind" Style="width: 100%;" disabled="@LockKind">
+                <option value="@AssetKind.Bpmn">Flows (.bpmn)</option>
+                <option value="@AssetKind.Uin">User Interfaces (.uin)</option>
+                <option value="@AssetKind.Dcn">Data Connectors (.dcn)</option>
+            </SelectField>
+        </div>
+    }
+    else
+    {
+        <div class="ps-form-field">
+            <Label Text="Category" />
+            <div class="ps-row-gap">
+                <Badge Text="@GetKindLabel(ExistingFolder.Kind)" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                <span class="ps-muted" style="font-size: 12px;">Current: <strong>@ExistingFolder.Name</strong></span>
+            </div>
+        </div>
+    }
+
+    <div class="ps-form-field">
+        <Label Text="Folder Name" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_name"
+                   Placeholder="e.g. Approvals"
+                   BindValueEvent="BindValueEvent.OnInput"
+                   Style="width: 100%;" />
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <MessageBar Intent="MessageBarIntent.Error" Title="Invalid Folder Name">@_error</MessageBar>
+    }
+
+    <div class="ps-dialog-actions">
+        <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
+        <Button Text="@(ExistingFolder is null ? "Create Folder" : "Rename Folder")"
+                Appearance="ButtonAppearance.Primary"
+                disabled="@string.IsNullOrWhiteSpace(_name)"
+                OnClick="Submit" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+    [Parameter] public AssetKind InitialKind { get; set; } = AssetKind.Bpmn;
+    [Parameter] public bool LockKind { get; set; }
+    [Parameter] public AssetFolderModel? ExistingFolder { get; set; }
+
+    private AssetKind _kind = AssetKind.Bpmn;
+    private string _name = string.Empty;
+    private string? _error;
+    private bool _initialized;
+
+    protected override void OnParametersSet()
+    {
+        if (!_initialized)
+        {
+            _initialized = true;
+            _kind = ExistingFolder?.Kind ?? InitialKind;
+            _name = ExistingFolder?.Name ?? string.Empty;
+        }
+    }
+
+    private void Submit()
+    {
+        _error = null;
+        if (ExistingFolder is not null)
+        {
+            var (success, error) = StudioState.RenameFolder(ExistingFolder.Id, _name);
+            if (!success)
+            {
+                _error = error;
+                return;
+            }
+            Dialog?.Close(ExistingFolder);
+            return;
+        }
+
+        var (folder, createError) = StudioState.CreateFolder(_kind, _name);
+        if (folder is null)
+        {
+            _error = createError;
+            return;
+        }
+        Dialog?.Close(folder);
+    }
+
+    private static string GetKindLabel(AssetKind kind) => kind switch
+    {
+        AssetKind.Bpmn => "Flows (.bpmn)",
+        AssetKind.Uin => "User Interfaces (.uin)",
+        _ => "Data Connectors (.dcn)"
+    };
+}

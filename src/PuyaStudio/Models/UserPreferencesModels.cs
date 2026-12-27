@@ -28,6 +28,7 @@ public sealed class UserUiPreferences
     public Dictionary<string, string> PanelPlacements { get; set; } = new(StringComparer.Ordinal)
     {
         ["explorer"] = "explorer",
+        ["config"] = "explorer",
         ["workbench"] = "workbench"
     };
     public int BottomWorkbenchTabIndex { get; set; }

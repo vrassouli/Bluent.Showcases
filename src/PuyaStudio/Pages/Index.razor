@@ -18,8 +18,17 @@
     <ProjectExplorerPanel OnOpenAsset="OpenAssetDocument"
                           OnRenameAsset="OpenRenameAssetDialog"
                           OnDeleteAsset="OpenDeleteAssetDialog"
-                          OnOpenSystemView="OpenSystemView"
-                          OnNewAssetRequested="OpenNewAssetDialog" />
+                          OnPublishAsset="PublishAsset"
+                          OnRevertAsset="RevertAsset"
+                          OnTestAsset="OpenAssetInTestWorkbench"
+                          OnNewAssetRequested="OpenNewAssetDialog"
+                          OnCreateFolder="OpenCreateFolderDialog"
+                          OnRenameFolder="OpenRenameFolderDialog"
+                          OnDeleteFolder="DeleteFolder" />
+</DockPanel>
+
+<DockPanel @ref="_configPanel" DockName="@_configPanelDock" Title="Project Config" Icon="@FluentIcons.Settings">
+    <ProjectConfigurationPanel OnOpenSystemView="OpenSystemView" />
 </DockPanel>
 
 <DockPanel @ref="_workbenchPanel" DockName="@_workbenchPanelDock" Title="Console" Icon="@FluentIcons.WindowConsole">
@@ -157,8 +166,8 @@ else
                          HeaderResizeMode="ResizeMode.Fixed"
                          FooterResizeMode="ResizeMode.Fixed"
                          StartSideResizeMode="ResizeMode.Fixed"
-                         StartMinSize="220"
-                         StartMaxSize="360"
+                         StartMinSize="240"
+                         StartMaxSize="380"
                          BottomMinSize="120"
                          BottomMaxSize="320">
         <Header>
@@ -225,6 +234,13 @@ else
                         <Icon Value="@FluentIcons.FolderOpen" />
                         <span>Explorer</span>
                     </button>
+                    <button type="button"
+                            class="ps-rail-item @(IsPanelOpen(_configPanel, _configPanelDock) ? "active" : "")"
+                            @onclick="ToggleConfig"
+                            title="Project Configuration">
+                        <Icon Value="@FluentIcons.Settings" />
+                        <span>Config</span>
+                    </button>
                 </div>
 
                 <div class="ps-activity-group">
@@ -239,7 +255,7 @@ else
 
         <Start>
             <DockContainer DockName="explorer"
-                           DefaultSize="@GetDockDefaultSize("explorer", 250)"
+                           DefaultSize="@GetDockDefaultSize("explorer", 270)"
                            DockMode="@_explorerDockMode"
                            DockModeChanged="OnExplorerDockModeChanged" />
         </Start>
@@ -295,6 +311,7 @@ else
 
     private SplitPanelContainer? _splitContainer;
     private DockPanel? _explorerPanel;
+    private DockPanel? _configPanel;
     private DockPanel? _workbenchPanel;
 
     private bool _isMobile;
@@ -308,6 +325,7 @@ else
     private DockMode _explorerDockMode = DockMode.Pinned;
     private DockMode _workbenchDockMode = DockMode.Pinned;
     private string _explorerPanelDock = "explorer";
+    private string _configPanelDock = "explorer";
     private string _workbenchPanelDock = "workbench";
     private DotNetObjectReference<Index>? _dotNetRef;
 
@@ -403,6 +421,7 @@ else
         _explorerDockMode = _isCompactDesktop ? DockMode.Floating : explorerPref.Mode;
         _workbenchDockMode = workbenchPref.Mode;
         _explorerPanelDock = Preferences.GetPanelDock("explorer", "explorer");
+        _configPanelDock = Preferences.GetPanelDock("config", "explorer");
         _workbenchPanelDock = Preferences.GetPanelDock("workbench", "workbench");
     }
 
@@ -417,6 +436,12 @@ else
                 !string.Equals(_explorerPanel.DockName, _explorerPanelDock, StringComparison.Ordinal))
             {
                 _explorerPanel.SetDockName(_explorerPanelDock);
+            }
+
+            if (_configPanel is not null &&
+                !string.Equals(_configPanel.DockName, _configPanelDock, StringComparison.Ordinal))
+            {
+                _configPanel.SetDockName(_configPanelDock);
             }
 
             if (_workbenchPanel is not null &&
@@ -526,6 +551,14 @@ else
             changed = true;
         }
 
+        if (_configPanel is not null &&
+            !string.Equals(_configPanel.DockName, _configPanelDock, StringComparison.Ordinal))
+        {
+            _configPanelDock = _configPanel.DockName;
+            Preferences.SetPanelDock("config", _configPanelDock);
+            changed = true;
+        }
+
         if (_workbenchPanel is not null &&
             !string.Equals(_workbenchPanel.DockName, _workbenchPanelDock, StringComparison.Ordinal))
         {
@@ -593,6 +626,8 @@ else
     }
 
     private void ToggleExplorer() => TogglePanel(_explorerPanel, _explorerPanelDock);
+
+    private void ToggleConfig() => TogglePanel(_configPanel, _configPanelDock);
 
     private void ToggleWorkbench() => TogglePanel(_workbenchPanel, _workbenchPanelDock);
 
@@ -690,6 +725,35 @@ else
         }
     }
 
+    private void OpenAssetInTestWorkbench(StudioAsset asset)
+    {
+        var mode = asset.Kind == AssetKind.Uin ? "uin" : "dcn";
+        MdiService.OpenDocument<TestWorkbenchDocument>(
+            id: $"sys-test-workbench-{mode}",
+            parameters: new Dictionary<string, object?>
+            {
+                ["InitialMode"] = mode,
+                ["InitialAssetId"] = asset.Id
+            });
+    }
+
+    private void PublishAsset(StudioAsset asset)
+    {
+        StudioState.PublishAsset(asset.Id);
+        ToastService.ShowSuccess("Asset Published", $"Published {asset.FileName} ({asset.Version}).");
+    }
+
+    private void RevertAsset(StudioAsset asset)
+    {
+        var wasNew = asset.Lifecycle == AssetLifecycle.DraftNew;
+        var assetId = asset.Id;
+        var fileName = asset.FileName;
+        StudioState.RevertAsset(assetId);
+        if (wasNew)
+            MdiService.CloseDocument($"asset-{assetId}");
+        ToastService.ShowWarning("Draft Reverted", wasNew ? $"Discarded draft {fileName}." : $"Reverted {fileName} to published version.");
+    }
+
     private void OpenSystemView(string viewKey)
     {
         if (viewKey == "runners")
@@ -739,14 +803,51 @@ else
         }
     }
 
-    private async Task OpenNewAssetDialog()
+    private async Task OpenNewAssetDialog((AssetKind Kind, string? FolderId) request)
     {
-        var result = await DialogService.ShowAsync<NewAssetDialog>("Create New Studio Asset");
+        var parameters = new Dictionary<string, object?>
+        {
+            ["InitialKind"] = request.Kind,
+            ["InitialFolderId"] = request.FolderId
+        };
+        var result = await DialogService.ShowAsync<NewAssetDialog>("Create New Studio Asset", parameters);
         if (result is StudioAsset created)
         {
             ToastService.ShowSuccess("Asset Created", $"Created draft {created.FileName}.");
             OpenAssetDocument(created);
         }
+    }
+
+    private async Task OpenCreateFolderDialog((AssetKind Kind, bool LockKind) request)
+    {
+        var parameters = new Dictionary<string, object?>
+        {
+            ["InitialKind"] = request.Kind,
+            ["LockKind"] = request.LockKind
+        };
+        var result = await DialogService.ShowAsync<AssetFolderDialog>("Create Asset Folder", parameters);
+        if (result is AssetFolderModel folder)
+        {
+            ToastService.ShowSuccess("Folder Created", $"Created folder '{folder.Name}'.");
+        }
+    }
+
+    private async Task OpenRenameFolderDialog(AssetFolderModel folder)
+    {
+        var oldName = folder.Name;
+        var parameters = new Dictionary<string, object?> { ["ExistingFolder"] = folder };
+        var result = await DialogService.ShowAsync<AssetFolderDialog>($"Rename Folder '{oldName}'", parameters);
+        if (result is AssetFolderModel renamed)
+        {
+            ToastService.ShowSuccess("Folder Renamed", $"Renamed '{oldName}' to '{renamed.Name}'.");
+        }
+    }
+
+    private void DeleteFolder(AssetFolderModel folder)
+    {
+        var name = folder.Name;
+        StudioState.DeleteFolder(folder.Id);
+        ToastService.ShowWarning("Folder Deleted", $"Removed folder '{name}' (assets moved to category root).");
     }
 
     private async Task OpenRenameAssetDialog(StudioAsset asset)
