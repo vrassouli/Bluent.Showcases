@@ -95,6 +95,14 @@
             }
         </button>
 
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("test-workbench"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.Play" />
+                <span class="ps-nav-row-name">Test Workbench</span>
+            </span>
+            <Badge Text="DCN · UIN" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+        </button>
+
         <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("api-integrations"))">
             <span class="ps-nav-row-left">
                 <Icon Value="@FluentIcons.CloudFlow" />
@@ -119,6 +127,7 @@
                 <Icon Value="@FluentIcons.Globe" />
                 <span class="ps-nav-row-name">Discovery Catalog</span>
             </span>
+            <Badge Text="@StudioState.DiscoveryCatalog.Count.ToString()" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
         </button>
 
         <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-policies"))">
@@ -126,6 +135,14 @@
                 <Icon Value="@FluentIcons.ShieldLock" />
                 <span class="ps-nav-row-name">Access Policies</span>
             </span>
+        </button>
+
+        <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-contributors"))">
+            <span class="ps-nav-row-left">
+                <Icon Value="@FluentIcons.People" />
+                <span class="ps-nav-row-name">Contributors</span>
+            </span>
+            <Badge Text="@StudioState.Contributors.Count.ToString()" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
         </button>
 
         <button type="button" class="ps-nav-row" @onclick="@(() => OnOpenSystemView.InvokeAsync("config-properties"))">

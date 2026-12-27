@@ -1,64 +1,626 @@
 @implements IMdiDocument
 @implements IDisposable
 @inject StudioStateService StudioState
+@inject IDialogService DialogService
+@inject IMdiService MdiService
 @inject IToastService ToastService
 
 <div class="ps-doc-root">
     <div class="ps-doc-header">
         <div class="ps-doc-header-left">
+            @if (_view != ApiView.List && _view != ApiView.Empty)
+            {
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Subtle"
+                        Icon="@FluentIcons.ArrowLeft"
+                        Text="API Integrations"
+                        OnClick="@(() => NavigateTo(ApiView.List))" />
+                <span class="ps-topbar-sep" aria-hidden="true">|</span>
+            }
             <Icon Value="@FluentIcons.CloudFlow" />
             <div>
-                <h2 class="ps-doc-title">Supplier API Version Comparison</h2>
-                <div class="ps-doc-subtitle">OpenAPI 3.1 Contract Review · <span class="ps-mono">@(_api?.CurrentVersion) → @(_api?.AvailableVersion)</span></div>
+                <div class="ps-row-gap" style="gap: 8px;">
+                    <h2 class="ps-doc-title">@HeaderTitle</h2>
+                    @if (ActiveApi is not null && _view != ApiView.List && _view != ApiView.Empty)
+                    {
+                        <Badge Text="@($"v{ActiveApi.CurrentVersion}")"
+                               Color="BadgeColor.Subtle"
+                               Appearance="BadgeAppearance.Tint"
+                               Size="BadgeSize.Small" />
+                        @if (ActiveApi.HasPendingUpgrade)
+                        {
+                            <Badge Text="@($"Update {ActiveApi.AvailableVersion}")"
+                                   Color="BadgeColor.Brand"
+                                   Appearance="BadgeAppearance.Tint"
+                                   Size="BadgeSize.Small" />
+                        }
+                        else
+                        {
+                            <Badge Text="Up to Date"
+                                   Color="BadgeColor.Success"
+                                   Appearance="BadgeAppearance.Tint"
+                                   Size="BadgeSize.Small" />
+                        }
+                    }
+                </div>
+                <div class="ps-doc-subtitle">@HeaderSubtitle</div>
             </div>
-            @if (_api?.HasPendingUpgrade == true)
-            {
-                <Badge Text="Upgrade Available" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-            }
-            else
-            {
-                <Badge Text="Up to Date" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-            }
         </div>
 
-        <Button Size="ButtonSize.Small"
-                Appearance="ButtonAppearance.Primary"
-                Icon="@FluentIcons.ArrowSync"
-                Text="@(_api?.HasPendingUpgrade == true ? $"Apply Upgrade to {_api.AvailableVersion}" : "Upgraded")"
-                disabled="@(_api?.HasPendingUpgrade != true)"
-                OnClick="ApplyUpgrade" />
+        <div class="ps-row-gap">
+            @if (_view == ApiView.List)
+            {
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Subtle"
+                        Text="Empty State"
+                        OnClick="@(() => NavigateTo(ApiView.Empty))" />
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Primary"
+                        Icon="@FluentIcons.Add"
+                        Text="Import OpenAPI"
+                        OnClick="OpenImportDialogAsync" />
+            }
+            else if (_view == ApiView.Explorer && ActiveApi is not null)
+            {
+                <SelectField TValue="string" Value="@ActiveApi.Id" ValueChanged="SwitchExplorerApi" Style="width: 185px;">
+                    @foreach (var api in StudioState.ApiIntegrations)
+                    {
+                        <option value="@api.Id">@api.Name (v@api.CurrentVersion)</option>
+                    }
+                </SelectField>
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Outline"
+                        Icon="@FluentIcons.ArrowSync"
+                        Text="Check Updates"
+                        OnClick="@(() => CheckUpdatesForApi(ActiveApi))" />
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Primary"
+                        Icon="@FluentIcons.Add"
+                        Text="Generate Assets"
+                        OnClick="@(() => OpenGenerateAssets(ActiveApi))" />
+            }
+            else if (_view == ApiView.UpdateAvailable && ActiveApi is not null)
+            {
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Outline"
+                        Text="Compare 2.4.0 → 2.5.0"
+                        OnClick="@(() => NavigateTo(ApiView.VersionComparison))" />
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Primary"
+                        Text="Run Impact Analysis"
+                        OnClick="@(() => NavigateTo(ApiView.ImpactAnalysis))" />
+            }
+            else if (_view == ApiView.VersionComparison && ActiveApi is not null)
+            {
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Primary"
+                        Text="Impact Analysis →"
+                        OnClick="@(() => NavigateTo(ApiView.ImpactAnalysis))" />
+            }
+            else if (_view == ApiView.ImpactAnalysis && ActiveApi is not null)
+            {
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Outline"
+                        Text="Version Diff"
+                        OnClick="@(() => NavigateTo(ApiView.VersionComparison))" />
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Primary"
+                        Icon="@FluentIcons.ArrowSync"
+                        Text="@($"Apply Upgrade to {ActiveApi.AvailableVersion}")"
+                        OnClick="ApplyUpgradeAndShowResults" />
+            }
+        </div>
     </div>
 
-    <div class="ps-doc-body">
-        @if (_api is not null)
-        {
-            @if (_api.HasPendingUpgrade)
+    <div class="ps-tw-scenario-bar" role="region" aria-label="API Integrations screens">
+        <span class="ps-tw-scenario-label">Flow (14/14):</span>
+        <button type="button" class="ps-tw-pill @(_activePreset == "list" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("list"))">1. List</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "empty" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("empty"))">2. Empty</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "import" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("import"))">3. Import OpenAPI</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "warehouse-imported" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("warehouse-imported"))">4. Warehouse Imported</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "supplier-explorer" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("supplier-explorer"))">5. Supplier Explorer</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "warehouse-explorer" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("warehouse-explorer"))">6. Warehouse Explorer</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "generate-assets" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("generate-assets"))">7. Generate Assets</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "update-available" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("update-available"))">8. Update 2.5.0</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "version-compare" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("version-compare"))">9. Compare 2.4→2.5</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "impact" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("impact"))">10. Impact Analysis</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "review-dcn" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("review-dcn"))">11. Review .dcn</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "review-uin" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("review-uin"))">12. Review .uin</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "update-results" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("update-results"))">13. Update Results</button>
+        <button type="button" class="ps-tw-pill @(_activePreset == "no-updates" ? "active" : "")" @onclick="@(() => ApplyScreenPresetAsync("no-updates"))">14. No Updates</button>
+    </div>
+
+    @if (_view == ApiView.Empty || StudioState.ApiIntegrations.Count == 0)
+    {
+        <div class="ps-home-empty">
+            <div class="ps-home-empty-card">
+                <div class="ps-home-empty-icon" aria-hidden="true">
+                    <Icon Value="@FluentIcons.CloudFlow" />
+                </div>
+                <h2 class="ps-home-empty-title">No API integrations imported</h2>
+                <p class="ps-home-empty-desc">
+                    Import an OpenAPI 3.0 or 3.1 specification to browse endpoints, generate Data Connectors (.dcn) and UI forms (.uin), and track contract updates across versions.
+                </p>
+                <div class="ps-row-gap" style="justify-content: center;">
+                    <Button Text="Import OpenAPI Specification"
+                            Icon="@FluentIcons.Add"
+                            Appearance="ButtonAppearance.Primary"
+                            OnClick="OpenImportDialogAsync" />
+                    @if (_view == ApiView.Empty && StudioState.ApiIntegrations.Count > 0)
+                    {
+                        <Button Text="Back to API Integrations"
+                                Appearance="ButtonAppearance.Subtle"
+                                OnClick="@(() => NavigateTo(ApiView.List))" />
+                    }
+                </div>
+            </div>
+        </div>
+    }
+    else if (_view == ApiView.List)
+    {
+        <div class="ps-doc-body">
+            @if (!string.IsNullOrWhiteSpace(_justImportedApiId) && StudioState.GetApiIntegration(_justImportedApiId) is { } importedApi)
             {
                 <div style="margin-bottom: 14px;">
-                    <MessageBar Intent="MessageBarIntent.Warning" Title="Breaking Change Detected in v2.5.0">
-                        <span class="ps-mono">DELETE /suppliers/{supplierId}/legacy-contact</span> is removed in 2.5.0. Impact scan confirms zero active references in Procurement Portal.
+                    <MessageBar Intent="MessageBarIntent.Success" Title="@($"{importedApi.Name} v{importedApi.CurrentVersion} imported")">
+                        Discovered @importedApi.Operations.Count operations from <span class="ps-mono">@importedApi.SourceUrl</span>.
+                        <button type="button" class="ps-inline-link" @onclick="@(() => OpenExplorer(importedApi))">Open Specification Explorer</button>
+                        or
+                        <button type="button" class="ps-inline-link" @onclick="@(() => OpenGenerateAssets(importedApi))">Generate Assets</button>.
                     </MessageBar>
                 </div>
             }
-            else
-            {
-                <div style="margin-bottom: 14px;">
-                    <MessageBar Intent="MessageBarIntent.Success" Title="@($"Supplier API synced to v{_api.CurrentVersion}")">
-                        All connector schemas in <span class="ps-mono">SupplierApi.dcn</span> now target v@_api.CurrentVersion.
-                    </MessageBar>
+
+            <div class="ps-kpi-grid">
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Connected APIs</div>
+                    <div class="ps-kpi-value">@StudioState.ApiIntegrations.Count</div>
+                    <div class="ps-kpi-sub">OpenAPI 3.1 contracts</div>
                 </div>
-            }
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Discovered Operations</div>
+                    <div class="ps-kpi-value">@StudioState.ApiIntegrations.Sum(a => a.Operations.Count)</div>
+                    <div class="ps-kpi-sub">Ready for code generation</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Pending Updates</div>
+                    <div class="ps-kpi-value">@StudioState.ApiIntegrations.Count(a => a.HasPendingUpgrade)</div>
+                    <div class="ps-kpi-sub">Schema drift monitored</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Linked Project Assets</div>
+                    <div class="ps-kpi-value">@StudioState.ApiIntegrations.SelectMany(a => a.Operations).SelectMany(o => o.LinkedAssets).Distinct().Count()</div>
+                    <div class="ps-kpi-sub">.dcn connectors &amp; .uin forms</div>
+                </div>
+            </div>
+
+            <div class="ps-home-controls">
+                <div class="ps-row-gap">
+                    <TextField @bind-Value="_listSearch"
+                               Placeholder="Search API integrations..."
+                               BindValueEvent="BindValueEvent.OnInput"
+                               Style="width: 240px;" />
+                    <SelectField @bind-Value="_listStatusFilter" Style="width: 170px;">
+                        <option value="all">All Statuses</option>
+                        <option value="updates">Update Available</option>
+                        <option value="uptodate">Up to Date</option>
+                    </SelectField>
+                </div>
+                @if (!StudioState.ApiIntegrations.Any(a => a.Id == "api-warehouse"))
+                {
+                    <Button Size="ButtonSize.Small"
+                            Appearance="ButtonAppearance.Outline"
+                            Icon="@FluentIcons.CloudArrowUp"
+                            Text="Quick Import Warehouse API"
+                            OnClick="QuickImportWarehouseApi" />
+                }
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                @foreach (var api in FilteredApis)
+                {
+                    var captured = api;
+                    var linkedCount = captured.Operations.SelectMany(o => o.LinkedAssets).Distinct().Count();
+                    <div class="ps-card">
+                        <div class="ps-row-between" style="align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+                            <div style="min-width: 0; flex: 1;">
+                                <div class="ps-row-gap" style="margin-bottom: 4px;">
+                                    <Icon Value="@FluentIcons.CloudFlow" />
+                                    <strong style="font-size: 15px;">@captured.Name</strong>
+                                    <Badge Text="@($"v{captured.CurrentVersion}")" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                                    <Badge Text="@captured.SpecFormat" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                    @if (captured.HasPendingUpgrade)
+                                    {
+                                        <Badge Text="@($"Update Available: {captured.AvailableVersion}")" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                                    }
+                                    else
+                                    {
+                                        <Badge Text="Up to Date" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                                    }
+                                </div>
+                                <div class="ps-muted" style="font-size: 12.5px; margin-bottom: 6px;">@captured.Description</div>
+                                <div class="ps-mono ps-muted" style="font-size: 11.5px;">
+                                    @captured.BaseUrl · @captured.AuthScheme · @captured.Operations.Count operations · @linkedCount linked asset(s) · Checked @captured.LastCheckedAt
+                                </div>
+                            </div>
+
+                            <div class="ps-row-gap" style="flex-shrink: 0;">
+                                <Button Size="ButtonSize.Small"
+                                        Appearance="ButtonAppearance.Outline"
+                                        Icon="@FluentIcons.Globe"
+                                        Text="Explore Spec"
+                                        OnClick="@(() => OpenExplorer(captured))" />
+                                <Button Size="ButtonSize.Small"
+                                        Appearance="ButtonAppearance.Outline"
+                                        Icon="@FluentIcons.Add"
+                                        Text="Generate Assets"
+                                        OnClick="@(() => OpenGenerateAssets(captured))" />
+                                @if (captured.HasPendingUpgrade)
+                                {
+                                    <Button Size="ButtonSize.Small"
+                                            Appearance="ButtonAppearance.Primary"
+                                            Icon="@FluentIcons.ArrowSync"
+                                            Text="@($"Review Update {captured.AvailableVersion}")"
+                                            OnClick="@(() => OpenUpdateAvailable(captured))" />
+                                }
+                                else
+                                {
+                                    <Button Size="ButtonSize.Small"
+                                            Appearance="ButtonAppearance.Subtle"
+                                            Icon="@FluentIcons.ArrowSync"
+                                            Text="Check Updates"
+                                            OnClick="@(() => CheckUpdatesForApi(captured))" />
+                                }
+                                @if (captured.Id != "api-supplier")
+                                {
+                                    <Button Size="ButtonSize.Small"
+                                            Appearance="ButtonAppearance.Subtle"
+                                            Icon="@FluentIcons.Delete"
+                                            Tooltip="Remove API Integration"
+                                            OnClick="@(() => RemoveApi(captured))" />
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else if (_view == ApiView.Explorer && ActiveApi is not null)
+    {
+        <div class="ps-doc-split">
+            <div class="ps-api-sidebar">
+                <div style="padding: 10px 12px; border-bottom: 1px solid var(--ps-border-subtle); display: flex; flex-direction: column; gap: 8px;">
+                    <TextField @bind-Value="_explorerSearch"
+                               Placeholder="Filter operations..."
+                               BindValueEvent="BindValueEvent.OnInput"
+                               Style="width: 100%;" />
+                    <div class="ps-row-gap" style="gap: 4px;">
+                        @foreach (var m in _httpMethods)
+                        {
+                            var capturedMethod = m;
+                            <button type="button"
+                                    class="ps-tw-pill @(_explorerMethodFilter == capturedMethod ? "active" : "")"
+                                    @onclick="@(() => _explorerMethodFilter = capturedMethod)">
+                                @capturedMethod
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <div style="flex: 1; overflow-y: auto; padding: 8px;">
+                    @foreach (var opItem in FilteredExplorerOperations)
+                    {
+                        var capturedOp = opItem;
+                        var selected = SelectedExplorerOp?.OperationId == capturedOp.OperationId;
+                        <button type="button"
+                                class="ps-api-op-row @(selected ? "active" : "")"
+                                @onclick="@(() => _selectedOpId = capturedOp.OperationId)">
+                            <div class="ps-row-gap" style="gap: 6px; flex-wrap: nowrap;">
+                                <span class="ps-method-pill @GetMethodClass(capturedOp.Method)">@capturedOp.Method</span>
+                                <span class="ps-mono" style="font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@capturedOp.Path</span>
+                            </div>
+                            <div class="ps-row-between" style="margin-top: 4px;">
+                                <span class="ps-muted" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@capturedOp.Summary</span>
+                                @if (capturedOp.LinkedAssets.Count > 0)
+                                {
+                                    <Badge Text="@($"{capturedOp.LinkedAssets.Count} asset")" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                }
+                            </div>
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="ps-doc-body" style="flex: 1; min-width: 0;">
+                @if (SelectedExplorerOp is { } op)
+                {
+                    <div class="ps-card" style="margin-bottom: 14px;">
+                        <div class="ps-row-between" style="align-items: flex-start; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
+                            <div>
+                                <div class="ps-row-gap" style="margin-bottom: 6px;">
+                                    <span class="ps-method-pill @GetMethodClass(op.Method)">@op.Method</span>
+                                    <span class="ps-mono" style="font-size: 15px; font-weight: 700;">@op.Path</span>
+                                    <Badge Text="@op.Tag" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                </div>
+                                <div style="font-size: 13.5px; font-weight: 600; margin-bottom: 3px;">@op.Summary</div>
+                                <div class="ps-muted" style="font-size: 12.5px;">@op.Description</div>
+                            </div>
+                            <div class="ps-row-gap">
+                                <Button Size="ButtonSize.Small"
+                                        Appearance="ButtonAppearance.Outline"
+                                        Icon="@FluentIcons.PlugConnected"
+                                        Text="Generate .dcn"
+                                        OnClick="@(() => QuickGenerateSingleAsset(ActiveApi, op, AssetKind.Dcn))" />
+                                <Button Size="ButtonSize.Small"
+                                        Appearance="ButtonAppearance.Primary"
+                                        Icon="@FluentIcons.WindowDevTools"
+                                        Text="Generate .dcn + .uin"
+                                        OnClick="@(() => OpenGenerateAssets(ActiveApi, op.OperationId))" />
+                            </div>
+                        </div>
+
+                        <div class="ps-kv-list">
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Operation ID</span>
+                                <span class="ps-mono" style="font-weight: 600;">@op.OperationId</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Resolved Endpoint</span>
+                                <span class="ps-mono" style="font-size: 11.5px;">@($"{ActiveApi.BaseUrl}{op.Path}")</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Security Scheme</span>
+                                <span class="ps-mono">@op.AuthScheme</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Linked Project Assets</span>
+                                <div class="ps-row-gap">
+                                    @if (op.LinkedAssets.Count == 0)
+                                    {
+                                        <span class="ps-muted" style="font-size: 12px;">Not yet bound to any asset</span>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var assetFile in op.LinkedAssets)
+                                        {
+                                            var capturedFile = assetFile;
+                                            <button type="button" class="ps-tw-pill active" @onclick="@(() => OpenAssetByFileName(capturedFile))">@capturedFile</button>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (op.Parameters.Count > 0)
+                    {
+                        <div class="ps-card" style="margin-bottom: 14px;">
+                            <div class="ps-card-title"><span>Parameters (@op.Parameters.Count)</span></div>
+                            <div class="ps-projects-table-wrap">
+                                <table class="ps-projects-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Name</th>
+                                            <th>In</th>
+                                            <th>Type</th>
+                                            <th>Required</th>
+                                            <th>Description</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var p in op.Parameters)
+                                        {
+                                            <tr>
+                                                <td class="ps-mono" style="font-weight: 600;">@p.Name</td>
+                                                <td><Badge Text="@p.Location" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" /></td>
+                                                <td class="ps-mono">@p.Type</td>
+                                                <td>@(p.Required ? "Yes" : "Optional")</td>
+                                                <td class="ps-muted">@p.Description</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+
+                    <div class="ps-two-col">
+                        <div class="ps-card">
+                            <div class="ps-card-title">
+                                <span>Request Schema</span>
+                                <Badge Text="application/json" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            </div>
+                            <pre class="ps-tw-code">@(string.IsNullOrWhiteSpace(op.RequestSchemaJson) ? "// No request body" : op.RequestSchemaJson)</pre>
+                        </div>
+                        <div class="ps-card">
+                            <div class="ps-card-title">
+                                <span>200 OK Response Schema</span>
+                                <Badge Text="application/json" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            </div>
+                            <pre class="ps-tw-code">@op.ResponseSchemaJson</pre>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else if (_view == ApiView.GenerateAssets && ActiveApi is not null)
+    {
+        <div class="ps-doc-split">
+            <div class="ps-tw-pane ps-tw-left">
+                <div class="ps-card">
+                    <div class="ps-card-title">
+                        <span>Select Operations &amp; Target Assets</span>
+                        <Badge Text="@($"{SelectedGenerationCount} asset(s) queued")" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                    </div>
+                    <p class="ps-muted" style="font-size: 12.5px; margin: 0 0 12px;">
+                        Choose which operations from <strong>@ActiveApi.Name (v@ActiveApi.CurrentVersion)</strong> should scaffold draft <span class="ps-mono">.dcn</span> Data Connectors and Phase 1 <span class="ps-mono">.uin</span> XML forms.
+                    </p>
+
+                    <div style="display: flex; flex-direction: column; gap: 10px;">
+                        @foreach (var item in _genRows)
+                        {
+                            var captured = item;
+                            <div class="ps-card @( _previewGenOpId == captured.Operation.OperationId ? "ps-card-selected" : "" )"
+                                 style="padding: 12px; cursor: pointer;"
+                                 @onclick="@(() => _previewGenOpId = captured.Operation.OperationId)">
+                                <div class="ps-row-between" style="margin-bottom: 8px;">
+                                    <div class="ps-row-gap">
+                                        <span class="ps-method-pill @GetMethodClass(captured.Operation.Method)">@captured.Operation.Method</span>
+                                        <span class="ps-mono" style="font-weight: 600; font-size: 12.5px;">@captured.Operation.Path</span>
+                                    </div>
+                                    <span class="ps-muted" style="font-size: 11.5px;">@captured.Operation.OperationId</span>
+                                </div>
+
+                                <div class="ps-form-grid" style="margin-bottom: 0;">
+                                    <div class="ps-gen-option">
+                                        <Checkbox @bind-Value="captured.GenerateDcn" Label="Generate Data Connector (.dcn)" />
+                                        @if (captured.GenerateDcn)
+                                        {
+                                            <TextField @bind-Value="captured.DcnName" Placeholder="ConnectorName" Style="margin-top: 6px; width: 100%;" />
+                                        }
+                                    </div>
+                                    <div class="ps-gen-option">
+                                        <Checkbox @bind-Value="captured.GenerateUin" Label="Generate UI Form (.uin)" />
+                                        @if (captured.GenerateUin)
+                                        {
+                                            <TextField @bind-Value="captured.UinName" Placeholder="FormName" Style="margin-top: 6px; width: 100%;" />
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="ps-dialog-actions" style="margin-top: 16px;">
+                        <Button Text="Back to Explorer" OnClick="@(() => NavigateTo(ApiView.Explorer))" />
+                        <Button Text="@($"Generate {SelectedGenerationCount} Draft Asset(s)")"
+                                Icon="@FluentIcons.Add"
+                                Appearance="ButtonAppearance.Primary"
+                                disabled="@(SelectedGenerationCount == 0)"
+                                OnClick="ExecuteAssetGeneration" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="ps-tw-pane ps-tw-right">
+                <div class="ps-card">
+                    <div class="ps-card-title">
+                        <span>Generated XML Preview</span>
+                        <SegmentedSwitch Options="@_genPreviewKinds" @bind-Value="_genPreviewKind" AriaLabel="Preview asset kind" />
+                    </div>
+                    @if (_lastGeneratedAssets.Count > 0)
+                    {
+                        <div style="margin-bottom: 12px;">
+                            <MessageBar Intent="MessageBarIntent.Success" Title="@($"Generated {_lastGeneratedAssets.Count} draft asset(s)")">
+                                Added to Project Explorer:
+                                @foreach (var created in _lastGeneratedAssets)
+                                {
+                                    var capturedCreated = created;
+                                    <button type="button" class="ps-inline-link" style="margin-left: 6px;" @onclick="@(() => OpenAsset(capturedCreated))">@capturedCreated.FileName</button>
+                                }
+                            </MessageBar>
+                        </div>
+                    }
+                    <pre class="ps-tw-code">@GetGenerationPreviewXml()</pre>
+                </div>
+            </div>
+        </div>
+    }
+    else if (_view == ApiView.UpdateAvailable && ActiveApi is not null)
+    {
+        <div class="ps-doc-body">
+            <div style="margin-bottom: 14px;">
+                <MessageBar Intent="MessageBarIntent.Warning" Title="@($"New Specification Version Detected: {ActiveApi.Name} {ActiveApi.CurrentVersion} → {ActiveApi.AvailableVersion}")">
+                    1 breaking endpoint removal and 2 additive schema changes were found. Zero active project assets reference the removed endpoint.
+                </MessageBar>
+            </div>
+
+            <div class="ps-kpi-grid">
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Added Endpoints</div>
+                    <div class="ps-kpi-value" style="color: var(--ps-success);">@ActiveApi.Diffs.Count(d => d.ChangeType == ApiDiffChangeType.Added)</div>
+                    <div class="ps-kpi-sub">New operations ready to bind</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Modified Contracts</div>
+                    <div class="ps-kpi-value" style="color: var(--ps-primary);">@ActiveApi.Diffs.Count(d => d.ChangeType == ApiDiffChangeType.Modified)</div>
+                    <div class="ps-kpi-sub">Additive fields detected</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Breaking Removals</div>
+                    <div class="ps-kpi-value" style="color: var(--ps-danger);">@ActiveApi.Diffs.Count(d => d.ChangeType == ApiDiffChangeType.Breaking)</div>
+                    <div class="ps-kpi-sub">0 impacted assets in project</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Impacted Project Assets</div>
+                    <div class="ps-kpi-value">@ActiveApi.ImpactedAssets.Count</div>
+                    <div class="ps-kpi-sub">Ready for side-by-side review</div>
+                </div>
+            </div>
+
+            <div class="ps-card" style="margin-bottom: 14px;">
+                <div class="ps-card-title">
+                    <span>Release Summary (v@ActiveApi.AvailableVersion)</span>
+                    <span class="ps-mono ps-muted" style="font-size: 11.5px;">@ActiveApi.SourceUrl</span>
+                </div>
+                <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px;">
+                    @foreach (var note in ActiveApi.UpdateReleaseNotes)
+                    {
+                        <li>@note</li>
+                    }
+                </ul>
+            </div>
+
+            <div class="ps-row-gap">
+                <Button Appearance="ButtonAppearance.Primary"
+                        Icon="@FluentIcons.BranchFork"
+                        Text="@($"Compare Versions ({ActiveApi.CurrentVersion} → {ActiveApi.AvailableVersion})")"
+                        OnClick="@(() => NavigateTo(ApiView.VersionComparison))" />
+                <Button Appearance="ButtonAppearance.Outline"
+                        Icon="@FluentIcons.ShieldLock"
+                        Text="Run Impact Analysis"
+                        OnClick="@(() => NavigateTo(ApiView.ImpactAnalysis))" />
+                <Button Appearance="ButtonAppearance.Subtle"
+                        Text="Dismiss for Now"
+                        OnClick="@(() => NavigateTo(ApiView.List))" />
+            </div>
+        </div>
+    }
+    else if (_view == ApiView.VersionComparison && ActiveApi is not null)
+    {
+        <div class="ps-doc-body">
+            <div class="ps-home-controls">
+                <div class="ps-row-gap">
+                    <Badge Text="@($"Base: v{ActiveApi.CurrentVersion}")" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                    <span class="ps-muted">→</span>
+                    <Badge Text="@($"Target: v{ActiveApi.AvailableVersion}")" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                    <span class="ps-muted" style="font-size: 12px;">@ActiveApi.Diffs.Count operations analyzed</span>
+                </div>
+                <div class="ps-row-gap" style="gap: 4px;">
+                    @foreach (var filter in _diffFilters)
+                    {
+                        var captured = filter;
+                        <button type="button"
+                                class="ps-tw-pill @(_diffFilter == captured ? "active" : "")"
+                                @onclick="@(() => _diffFilter = captured)">
+                            @captured
+                        </button>
+                    }
+                </div>
+            </div>
 
             <div class="ps-card">
                 <div class="ps-card-title">
-                    <span>Endpoint Diff (@_api.Diffs.Count operations)</span>
-                    <span class="ps-mono ps-muted" style="font-size: 11.5px;">@_api.BaseUrl</span>
+                    <span>Endpoint &amp; Schema Comparison</span>
+                    <span class="ps-mono ps-muted" style="font-size: 11.5px;">@ActiveApi.BaseUrl</span>
                 </div>
 
-                @foreach (var diff in _api.Diffs)
+                @foreach (var diff in FilteredDiffs)
                 {
-                    <div class="ps-diff-row">
-                        <div style="min-width: 0;">
+                    <div class="ps-diff-row" style="flex-direction: column; align-items: stretch;">
+                        <div class="ps-row-between" style="flex-wrap: wrap;">
                             <div class="ps-row-gap">
                                 <span class="ps-method-pill @GetMethodClass(diff.Method)">@diff.Method</span>
                                 <span class="ps-mono" style="font-weight: 600; font-size: 12.5px;">@diff.Path</span>
@@ -67,48 +629,805 @@
                                        Appearance="BadgeAppearance.Tint"
                                        Size="BadgeSize.ExtraSmall" />
                             </div>
-                            <div class="ps-muted" style="font-size: 12px; margin-top: 4px;">@diff.Summary</div>
+                            <div class="ps-muted" style="font-size: 11.5px;">
+                                Impacted: <strong>@diff.ImpactedAsset</strong>
+                            </div>
                         </div>
-                        <div class="ps-muted" style="font-size: 11.5px; text-align: right;">
-                            Impacted: <strong>@diff.ImpactedAsset</strong>
+                        <div class="ps-muted" style="font-size: 12px;">@diff.Summary</div>
+                        @if (diff.SchemaChanges.Count > 0)
+                        {
+                            <div class="ps-diff-delta-box">
+                                @foreach (var line in diff.SchemaChanges)
+                                {
+                                    var css = line.StartsWith('+') ? "ps-diff-line add" : line.StartsWith('-') ? "ps-diff-line rem" : "ps-diff-line";
+                                    <div class="@css">@line</div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else if (_view == ApiView.ImpactAnalysis && ActiveApi is not null)
+    {
+        <div class="ps-doc-body">
+            <div class="ps-kpi-grid">
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Impacted Assets</div>
+                    <div class="ps-kpi-value">@ActiveApi.ImpactedAssets.Count</div>
+                    <div class="ps-kpi-sub">Across .dcn &amp; .uin files</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Approved</div>
+                    <div class="ps-kpi-value" style="color: var(--ps-success);">@ActiveApi.ImpactedAssets.Count(a => a.Decision == AssetChangeDecision.Approved)</div>
+                    <div class="ps-kpi-sub">Queued for XML update</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Pending Review</div>
+                    <div class="ps-kpi-value" style="color: var(--ps-warning);">@ActiveApi.ImpactedAssets.Count(a => a.Decision == AssetChangeDecision.Pending)</div>
+                    <div class="ps-kpi-sub">Inspect XML diff before applying</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Broken Flows</div>
+                    <div class="ps-kpi-value" style="color: var(--ps-success);">0</div>
+                    <div class="ps-kpi-sub">OrderFulfillment.bpmn stays valid</div>
+                </div>
+            </div>
+
+            <div class="ps-card">
+                <div class="ps-card-title">
+                    <span>Impacted Project Assets</span>
+                    <div class="ps-row-gap">
+                        <Button Size="ButtonSize.Small"
+                                Appearance="ButtonAppearance.Subtle"
+                                Text="Approve All"
+                                OnClick="ApproveAllImpactedAssets" />
+                    </div>
+                </div>
+
+                @foreach (var impact in ActiveApi.ImpactedAssets)
+                {
+                    var captured = impact;
+                    <div class="ps-diff-row">
+                        <div style="min-width: 0; flex: 1;">
+                            <div class="ps-row-gap" style="flex-wrap: wrap;">
+                                <Icon Value="@(captured.Kind == AssetKind.Uin ? FluentIcons.WindowDevTools : FluentIcons.PlugConnected)" />
+                                <strong class="ps-mono">@captured.AssetFileName</strong>
+                                <Badge Text="@captured.Severity"
+                                       Color="@(captured.Severity == "Auto-Safe" ? BadgeColor.Success : BadgeColor.Warning)"
+                                       Appearance="BadgeAppearance.Tint"
+                                       Size="BadgeSize.ExtraSmall" />
+                                <Badge Text="@captured.Decision.ToString()"
+                                       Color="@GetDecisionColor(captured.Decision)"
+                                       Appearance="BadgeAppearance.Tint"
+                                       Size="BadgeSize.ExtraSmall" />
+                            </div>
+                            <div class="ps-muted" style="font-size: 12px; margin-top: 4px;">@captured.Summary</div>
+                            <div class="ps-mono ps-muted" style="font-size: 11px; margin-top: 3px;">
+                                Trigger: @captured.TriggeringEndpoint · +@captured.AddedLines / ~@captured.ModifiedLines lines
+                            </div>
+                        </div>
+
+                        <div class="ps-row-gap" style="flex-shrink: 0;">
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Outline"
+                                    Text="Review Changes"
+                                    OnClick="@(() => OpenChangeReview(captured))" />
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Subtle"
+                                    Text="@(captured.Decision == AssetChangeDecision.Approved ? "Approved" : "Approve")"
+                                    disabled="@(captured.Decision == AssetChangeDecision.Approved)"
+                                    OnClick="@(() => SetImpactDecision(captured, AssetChangeDecision.Approved))" />
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Subtle"
+                                    Text="Skip"
+                                    disabled="@(captured.Decision == AssetChangeDecision.Skipped)"
+                                    OnClick="@(() => SetImpactDecision(captured, AssetChangeDecision.Skipped))" />
                         </div>
                     </div>
                 }
             </div>
-        }
-    </div>
+        </div>
+    }
+    else if (_view == ApiView.ChangeReview && ActiveApi is not null && SelectedImpact is { } currentImpact)
+    {
+        <div class="ps-doc-body">
+            <div class="ps-home-controls">
+                <div class="ps-row-gap">
+                    @foreach (var imp in ActiveApi.ImpactedAssets)
+                    {
+                        var captured = imp;
+                        <button type="button"
+                                class="ps-tw-pill @(captured.Id == currentImpact.Id ? "active" : "")"
+                                @onclick="@(() => _selectedImpactId = captured.Id)">
+                            @captured.AssetFileName (@captured.Decision)
+                        </button>
+                    }
+                </div>
+                <div class="ps-row-gap">
+                    <Button Size="ButtonSize.Small"
+                            Appearance="ButtonAppearance.Subtle"
+                            Text="Skip Asset"
+                            OnClick="@(() => DecideAndAdvance(currentImpact, AssetChangeDecision.Skipped))" />
+                    <Button Size="ButtonSize.Small"
+                            Appearance="ButtonAppearance.Primary"
+                            Icon="@FluentIcons.Checkmark"
+                            Text="Approve Change"
+                            OnClick="@(() => DecideAndAdvance(currentImpact, AssetChangeDecision.Approved))" />
+                    <Button Size="ButtonSize.Small"
+                            Appearance="ButtonAppearance.Outline"
+                            Text="Back to Impact Analysis"
+                            OnClick="@(() => NavigateTo(ApiView.ImpactAnalysis))" />
+                </div>
+            </div>
+
+            <div class="ps-card" style="margin-bottom: 14px;">
+                <div class="ps-row-between" style="flex-wrap: wrap;">
+                    <div>
+                        <div class="ps-row-gap">
+                            <Icon Value="@(currentImpact.Kind == AssetKind.Uin ? FluentIcons.WindowDevTools : FluentIcons.PlugConnected)" />
+                            <strong class="ps-mono" style="font-size: 14px;">@currentImpact.AssetFileName</strong>
+                            <Badge Text="@currentImpact.Severity" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            <Badge Text="@currentImpact.Decision.ToString()" Color="@GetDecisionColor(currentImpact.Decision)" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                        </div>
+                        <div class="ps-muted" style="font-size: 12.5px; margin-top: 4px;">@currentImpact.Summary</div>
+                    </div>
+                    <span class="ps-mono ps-muted" style="font-size: 11.5px;">@currentImpact.TriggeringEndpoint</span>
+                </div>
+            </div>
+
+            <div class="ps-two-col">
+                <div class="ps-card">
+                    <div class="ps-card-title">
+                        <span>Current (v@ActiveApi.CurrentVersion)</span>
+                        <Badge Text="Before" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                    </div>
+                    <div class="ps-diff-code">
+                        @foreach (var line in SplitLines(currentImpact.BeforeXml))
+                        {
+                            var removed = !SplitLines(currentImpact.AfterXml).Contains(line);
+                            <div class="ps-diff-line @(removed ? "rem" : "")">@(removed ? $"- {line}" : $"  {line}")</div>
+                        }
+                    </div>
+                </div>
+
+                <div class="ps-card">
+                    <div class="ps-card-title">
+                        <span>Proposed (v@ActiveApi.AvailableVersion)</span>
+                        <Badge Text="After" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                    </div>
+                    <div class="ps-diff-code">
+                        @foreach (var line in SplitLines(currentImpact.AfterXml))
+                        {
+                            var added = !SplitLines(currentImpact.BeforeXml).Contains(line);
+                            <div class="ps-diff-line @(added ? "add" : "")">@(added ? $"+ {line}" : $"  {line}")</div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else if (_view == ApiView.UpdateResults && ActiveApi is not null)
+    {
+        var summary = ActiveApi.LastUpgradeSummary;
+        <div class="ps-doc-body">
+            <div style="margin-bottom: 14px;">
+                <MessageBar Intent="MessageBarIntent.Success" Title="@($"{ActiveApi.Name} upgraded to v{ActiveApi.CurrentVersion}")">
+                    Contract synchronized successfully at @(summary?.CompletedAt ?? "just now"). All updated assets are saved as drafts ready for review and publication.
+                </MessageBar>
+            </div>
+
+            <div class="ps-kpi-grid">
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Contract Version</div>
+                    <div class="ps-kpi-value" style="font-size: 19px;">@(summary?.FromVersion ?? "2.4.0") → @ActiveApi.CurrentVersion</div>
+                    <div class="ps-kpi-sub">OpenAPI 3.1 validated</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Updated Assets</div>
+                    <div class="ps-kpi-value" style="color: var(--ps-success);">@(summary?.UpdatedAssetFiles.Count ?? 0)</div>
+                    <div class="ps-kpi-sub">Saved as draft versions</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Skipped Assets</div>
+                    <div class="ps-kpi-value">@(summary?.SkippedAssetFiles.Count ?? 0)</div>
+                    <div class="ps-kpi-sub">Retained existing XML</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Validation Errors</div>
+                    <div class="ps-kpi-value" style="color: var(--ps-success);">0</div>
+                    <div class="ps-kpi-sub">DCN-204 warning resolved</div>
+                </div>
+            </div>
+
+            <div class="ps-card" style="margin-bottom: 16px;">
+                <div class="ps-card-title"><span>Updated Draft Assets</span></div>
+                @if (summary is null || summary.UpdatedAssetFiles.Count == 0)
+                {
+                    <div class="ps-muted" style="font-size: 12.5px;">No project assets were modified during this upgrade.</div>
+                }
+                else
+                {
+                    @foreach (var file in summary.UpdatedAssetFiles)
+                    {
+                        var capturedFile = file;
+                        <div class="ps-diff-row">
+                            <div class="ps-row-gap">
+                                <Icon Value="@(capturedFile.EndsWith(".uin", StringComparison.OrdinalIgnoreCase) ? FluentIcons.WindowDevTools : FluentIcons.PlugConnected)" />
+                                <strong class="ps-mono">@capturedFile</strong>
+                                <Badge Text="Updated (Draft)" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            </div>
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Outline"
+                                    Text="Open in Editor"
+                                    OnClick="@(() => OpenAssetByFileName(capturedFile))" />
+                        </div>
+                    }
+                }
+            </div>
+
+            <div class="ps-row-gap">
+                <Button Appearance="ButtonAppearance.Primary"
+                        Icon="@FluentIcons.Globe"
+                        Text="Open Specification Explorer"
+                        OnClick="@(() => OpenExplorer(ActiveApi))" />
+                <Button Appearance="ButtonAppearance.Outline"
+                        Text="Back to API Integrations"
+                        OnClick="@(() => NavigateTo(ApiView.List))" />
+            </div>
+        </div>
+    }
+    else if (_view == ApiView.NoUpdates && ActiveApi is not null)
+    {
+        <div class="ps-home-empty">
+            <div class="ps-home-empty-card" style="max-width: 500px;">
+                <div class="ps-home-empty-icon" style="color: var(--ps-success); border-color: var(--ps-success);">
+                    <Icon Value="@FluentIcons.CheckmarkCircle" />
+                </div>
+                <Badge Text="Up to Date" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                <h2 class="ps-home-empty-title" style="margin-top: 10px;">@ActiveApi.Name is up to date</h2>
+                <p class="ps-home-empty-desc">
+                    Your workspace is already aligned with the latest published OpenAPI contract (<strong>v@ActiveApi.CurrentVersion</strong>). No breaking or additive changes were detected.
+                </p>
+
+                <div class="ps-card" style="text-align: left; background: var(--ps-surface-subtle); margin-bottom: 18px;">
+                    <div class="ps-kv-list">
+                        <div class="ps-kv-row">
+                            <span class="ps-muted">Current Version</span>
+                            <span class="ps-mono" style="font-weight: 600;">v@ActiveApi.CurrentVersion</span>
+                        </div>
+                        <div class="ps-kv-row">
+                            <span class="ps-muted">Last Checked</span>
+                            <span>@ActiveApi.LastCheckedAt</span>
+                        </div>
+                        <div class="ps-kv-row">
+                            <span class="ps-muted">Specification Digest</span>
+                            <span class="ps-mono" style="font-size: 11.5px;">@ActiveApi.SpecHash</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ps-row-gap" style="justify-content: center;">
+                    <Button Text="Check Again"
+                            Icon="@FluentIcons.ArrowSync"
+                            Appearance="ButtonAppearance.Primary"
+                            OnClick="@(() => RecheckUpToDate(ActiveApi))" />
+                    <Button Text="Open Explorer"
+                            Appearance="ButtonAppearance.Outline"
+                            OnClick="@(() => OpenExplorer(ActiveApi))" />
+                    @if (ActiveApi.Id == "api-supplier")
+                    {
+                        <Button Text="Replay v2.5.0 Update Demo"
+                                Appearance="ButtonAppearance.Subtle"
+                                OnClick="ReplaySupplierUpdateDemo" />
+                    }
+                </div>
+            </div>
+        </div>
+    }
 </div>
 
 @code {
+    private enum ApiView
+    {
+        List,
+        Empty,
+        Explorer,
+        GenerateAssets,
+        UpdateAvailable,
+        VersionComparison,
+        ImpactAnalysis,
+        ChangeReview,
+        UpdateResults,
+        NoUpdates
+    }
+
+    private sealed class GenSelectionRow
+    {
+        public required ApiOperationSpec Operation { get; init; }
+        public bool GenerateDcn { get; set; }
+        public bool GenerateUin { get; set; }
+        public string DcnName { get; set; } = string.Empty;
+        public string UinName { get; set; } = string.Empty;
+    }
+
     [Parameter] public CommandManager CommandManager { get; set; } = default!;
 
-    private ApiIntegrationModel? _api;
+    private static readonly string[] _httpMethods = ["ALL", "GET", "POST", "PUT", "DELETE"];
+    private static readonly string[] _diffFilters = ["All", "Added", "Modified", "Breaking", "Unchanged"];
+    private static readonly string[] _genPreviewKinds = [".dcn XML", ".uin XML"];
+
+    private ApiView _view = ApiView.List;
+    private string _activePreset = "list";
+    private string _activeApiId = "api-supplier";
+    private string? _justImportedApiId;
+
+    private string _listSearch = string.Empty;
+    private string _listStatusFilter = "all";
+
+    private string _explorerSearch = string.Empty;
+    private string _explorerMethodFilter = "ALL";
+    private string? _selectedOpId;
+
+    private List<GenSelectionRow> _genRows = [];
+    private string? _previewGenOpId;
+    private string _genPreviewKind = ".dcn XML";
+    private List<StudioAsset> _lastGeneratedAssets = [];
+
+    private string _diffFilter = "All";
+    private string? _selectedImpactId;
 
     public string Title => "API Integrations";
     public IconDefinition Icon => FluentIcons.CloudFlow;
     public List<DocumentToolbarItem> Items { get; } = [];
     public bool HasChanges => false;
 
+    private ApiIntegrationModel? ActiveApi =>
+        StudioState.GetApiIntegration(_activeApiId) ?? StudioState.ApiIntegrations.FirstOrDefault();
+
+    private IEnumerable<ApiIntegrationModel> FilteredApis
+    {
+        get
+        {
+            var items = StudioState.ApiIntegrations.AsEnumerable();
+            if (_listStatusFilter == "updates") items = items.Where(a => a.HasPendingUpgrade);
+            else if (_listStatusFilter == "uptodate") items = items.Where(a => !a.HasPendingUpgrade);
+            if (!string.IsNullOrWhiteSpace(_listSearch))
+            {
+                var q = _listSearch.Trim();
+                items = items.Where(a =>
+                    a.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    a.BaseUrl.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    a.Description.Contains(q, StringComparison.OrdinalIgnoreCase));
+            }
+            return items;
+        }
+    }
+
+    private IEnumerable<ApiOperationSpec> FilteredExplorerOperations
+    {
+        get
+        {
+            if (ActiveApi is null) return [];
+            var ops = ActiveApi.Operations.AsEnumerable();
+            if (_explorerMethodFilter != "ALL")
+                ops = ops.Where(o => string.Equals(o.Method, _explorerMethodFilter, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(_explorerSearch))
+            {
+                var q = _explorerSearch.Trim();
+                ops = ops.Where(o =>
+                    o.Path.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    o.OperationId.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    o.Summary.Contains(q, StringComparison.OrdinalIgnoreCase));
+            }
+            return ops;
+        }
+    }
+
+    private ApiOperationSpec? SelectedExplorerOp =>
+        FilteredExplorerOperations.FirstOrDefault(o => o.OperationId == _selectedOpId)
+        ?? FilteredExplorerOperations.FirstOrDefault();
+
+    private IEnumerable<ApiEndpointDiff> FilteredDiffs
+    {
+        get
+        {
+            if (ActiveApi is null) return [];
+            if (_diffFilter == "All") return ActiveApi.Diffs;
+            return ActiveApi.Diffs.Where(d => d.ChangeType.ToString().Equals(_diffFilter, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    private ApiImpactedAssetChange? SelectedImpact =>
+        ActiveApi?.ImpactedAssets.FirstOrDefault(i => i.Id == _selectedImpactId)
+        ?? ActiveApi?.ImpactedAssets.FirstOrDefault();
+
+    private int SelectedGenerationCount => _genRows.Sum(r => (r.GenerateDcn ? 1 : 0) + (r.GenerateUin ? 1 : 0));
+
+    private string HeaderTitle => _view switch
+    {
+        ApiView.Explorer => $"{ActiveApi?.Name ?? "API"} — Specification Explorer",
+        ApiView.GenerateAssets => $"Generate Assets — {ActiveApi?.Name ?? "API"}",
+        ApiView.UpdateAvailable => $"{ActiveApi?.Name ?? "API"} — Update Available ({ActiveApi?.AvailableVersion})",
+        ApiView.VersionComparison => $"{ActiveApi?.Name ?? "API"} — Version Comparison",
+        ApiView.ImpactAnalysis => $"{ActiveApi?.Name ?? "API"} — Impact Analysis",
+        ApiView.ChangeReview => $"Change Review — {SelectedImpact?.AssetFileName ?? "Asset"}",
+        ApiView.UpdateResults => $"{ActiveApi?.Name ?? "API"} — Update Results",
+        ApiView.NoUpdates => $"{ActiveApi?.Name ?? "API"} — Up to Date",
+        _ => "API Integrations"
+    };
+
+    private string HeaderSubtitle => _view switch
+    {
+        ApiView.Explorer => $"{ActiveApi?.BaseUrl} · {ActiveApi?.Operations.Count ?? 0} operations · {ActiveApi?.SpecFormat}",
+        ApiView.GenerateAssets => "Scaffold Data Connectors (.dcn) and Phase 1 UI forms (.uin) directly from OpenAPI operations",
+        ApiView.UpdateAvailable => $"Review changes between v{ActiveApi?.CurrentVersion} and v{ActiveApi?.AvailableVersion}",
+        ApiView.VersionComparison => $"OpenAPI contract delta · v{ActiveApi?.CurrentVersion} → v{ActiveApi?.AvailableVersion}",
+        ApiView.ImpactAnalysis => "Assess impacted project assets and approve or skip proposed XML updates",
+        ApiView.ChangeReview => "Side-by-side XML diff review prior to applying contract upgrade",
+        ApiView.UpdateResults => "Contract synchronization summary and updated draft assets",
+        ApiView.NoUpdates => "Checked against registered OpenAPI specification source",
+        _ => $"{StudioState.ProjectProperties.ProjectName} · OpenAPI Specifications, Code Generation & Contract Lifecycle"
+    };
+
     protected override void OnInitialized()
     {
-        _api = StudioState.ApiIntegrations.FirstOrDefault();
         StudioState.StateChanged += HandleStateChanged;
+        if (StudioState.ApiIntegrations.FirstOrDefault() is { } first)
+        {
+            _activeApiId = first.Id;
+            _selectedOpId = first.Operations.FirstOrDefault()?.OperationId;
+        }
     }
 
     public void OnActivated()
     {
         StudioState.SetActiveAsset(null);
-        StudioState.SelectInspector(StudioState.ProjectProperties, "API Integrations", "Supplier API · OpenAPI 3.1", CommandManager);
+        StudioState.SelectInspector(StudioState.ProjectProperties, "API Integrations", ActiveApi?.Name ?? "OpenAPI 3.1", CommandManager);
     }
 
     public void OnDeactivated() { }
 
-    private void ApplyUpgrade()
+    private void NavigateTo(ApiView view)
     {
-        if (_api is null) return;
-        StudioState.ApplyApiUpgrade(_api.Id);
-        ToastService.ShowSuccess("API Upgraded", $"{_api.Name} updated to v{_api.CurrentVersion}.");
+        _view = view;
+        _activePreset = view switch
+        {
+            ApiView.List => "list",
+            ApiView.Empty => "empty",
+            ApiView.Explorer => _activeApiId == "api-warehouse" ? "warehouse-explorer" : "supplier-explorer",
+            ApiView.GenerateAssets => "generate-assets",
+            ApiView.UpdateAvailable => "update-available",
+            ApiView.VersionComparison => "version-compare",
+            ApiView.ImpactAnalysis => "impact",
+            ApiView.ChangeReview => SelectedImpact?.Kind == AssetKind.Uin ? "review-uin" : "review-dcn",
+            ApiView.UpdateResults => "update-results",
+            ApiView.NoUpdates => "no-updates",
+            _ => "list"
+        };
     }
+
+    private async Task ApplyScreenPresetAsync(string preset)
+    {
+        _activePreset = preset;
+        switch (preset)
+        {
+            case "list":
+                _justImportedApiId = null;
+                _view = ApiView.List;
+                break;
+
+            case "empty":
+                _view = ApiView.Empty;
+                break;
+
+            case "import":
+                await OpenImportDialogAsync();
+                break;
+
+            case "warehouse-imported":
+                var wh = StudioState.ImportWarehouseApi();
+                _justImportedApiId = wh.Id;
+                _activeApiId = wh.Id;
+                _view = ApiView.List;
+                break;
+
+            case "supplier-explorer":
+                EnsureSupplierApi();
+                OpenExplorer(StudioState.GetApiIntegration("api-supplier")!);
+                break;
+
+            case "warehouse-explorer":
+                var whApi = StudioState.ImportWarehouseApi();
+                OpenExplorer(whApi);
+                break;
+
+            case "generate-assets":
+                EnsureSupplierApi();
+                OpenGenerateAssets(StudioState.GetApiIntegration("api-supplier")!);
+                break;
+
+            case "update-available":
+                EnsureSupplierApi(requirePendingUpgrade: true);
+                OpenUpdateAvailable(StudioState.GetApiIntegration("api-supplier")!);
+                break;
+
+            case "version-compare":
+                EnsureSupplierApi(requirePendingUpgrade: true);
+                _activeApiId = "api-supplier";
+                _view = ApiView.VersionComparison;
+                break;
+
+            case "impact":
+                EnsureSupplierApi(requirePendingUpgrade: true);
+                _activeApiId = "api-supplier";
+                _view = ApiView.ImpactAnalysis;
+                break;
+
+            case "review-dcn":
+                EnsureSupplierApi(requirePendingUpgrade: true);
+                _activeApiId = "api-supplier";
+                _selectedImpactId = "impact-create-supplier-dcn";
+                _view = ApiView.ChangeReview;
+                break;
+
+            case "review-uin":
+                EnsureSupplierApi(requirePendingUpgrade: true);
+                _activeApiId = "api-supplier";
+                _selectedImpactId = "impact-supplier-onboarding-uin";
+                _view = ApiView.ChangeReview;
+                break;
+
+            case "update-results":
+                EnsureSupplierApi();
+                _activeApiId = "api-supplier";
+                var sup = StudioState.GetApiIntegration("api-supplier")!;
+                if (sup.HasPendingUpgrade || sup.LastUpgradeSummary is null)
+                {
+                    StudioState.ApplyApiUpgrade(sup.Id);
+                }
+                _view = ApiView.UpdateResults;
+                break;
+
+            case "no-updates":
+                EnsureSupplierApi();
+                _activeApiId = "api-supplier";
+                var s = StudioState.GetApiIntegration("api-supplier")!;
+                if (s.HasPendingUpgrade)
+                    StudioState.ApplyApiUpgrade(s.Id);
+                _view = ApiView.NoUpdates;
+                break;
+        }
+    }
+
+    private void EnsureSupplierApi(bool requirePendingUpgrade = false)
+    {
+        var existing = StudioState.GetApiIntegration("api-supplier");
+        if (existing is null || (requirePendingUpgrade && !existing.HasPendingUpgrade))
+        {
+            StudioState.ResetSupplierApiUpdateState();
+        }
+    }
+
+    private async Task OpenImportDialogAsync()
+    {
+        var result = await DialogService.ShowAsync<ImportOpenApiDialog>("Import OpenAPI Specification");
+        if (result is ApiIntegrationModel imported)
+        {
+            _activeApiId = imported.Id;
+            _justImportedApiId = imported.Id;
+            _view = ApiView.List;
+            _activePreset = imported.Id == "api-warehouse" ? "warehouse-imported" : "list";
+            ToastService.ShowSuccess("OpenAPI Imported", $"Imported '{imported.Name}' v{imported.CurrentVersion} ({imported.Operations.Count} operations).");
+        }
+    }
+
+    private void QuickImportWarehouseApi()
+    {
+        var wh = StudioState.ImportWarehouseApi();
+        _activeApiId = wh.Id;
+        _justImportedApiId = wh.Id;
+        _activePreset = "warehouse-imported";
+        ToastService.ShowSuccess("Warehouse API Imported", $"Imported Warehouse API v{wh.CurrentVersion} ({wh.Operations.Count} operations).");
+    }
+
+    private void RemoveApi(ApiIntegrationModel api)
+    {
+        StudioState.RemoveApiIntegration(api.Id);
+        if (_activeApiId == api.Id)
+            _activeApiId = StudioState.ApiIntegrations.FirstOrDefault()?.Id ?? string.Empty;
+        if (_justImportedApiId == api.Id)
+            _justImportedApiId = null;
+        ToastService.ShowWarning("Integration Removed", $"Removed '{api.Name}' from project.");
+    }
+
+    private void OpenExplorer(ApiIntegrationModel api)
+    {
+        _activeApiId = api.Id;
+        _explorerSearch = string.Empty;
+        _explorerMethodFilter = "ALL";
+        _selectedOpId = api.Operations.FirstOrDefault()?.OperationId;
+        _view = ApiView.Explorer;
+        _activePreset = api.Id == "api-warehouse" ? "warehouse-explorer" : "supplier-explorer";
+    }
+
+    private void SwitchExplorerApi(string? apiId)
+    {
+        if (string.IsNullOrWhiteSpace(apiId)) return;
+        if (StudioState.GetApiIntegration(apiId) is { } api)
+            OpenExplorer(api);
+    }
+
+    private void OpenGenerateAssets(ApiIntegrationModel api, string? focusOpId = null)
+    {
+        _activeApiId = api.Id;
+        _lastGeneratedAssets.Clear();
+        _genRows = api.Operations.Select((op, idx) => new GenSelectionRow
+        {
+            Operation = op,
+            GenerateDcn = focusOpId is not null ? op.OperationId == focusOpId : idx < 2,
+            GenerateUin = focusOpId is not null ? op.OperationId == focusOpId : idx == 0,
+            DcnName = string.IsNullOrWhiteSpace(op.DefaultDcnName) ? op.OperationId : op.DefaultDcnName,
+            UinName = string.IsNullOrWhiteSpace(op.DefaultUinName) ? $"{op.OperationId}Form" : op.DefaultUinName
+        }).ToList();
+        _previewGenOpId = focusOpId ?? api.Operations.FirstOrDefault()?.OperationId;
+        _view = ApiView.GenerateAssets;
+        _activePreset = "generate-assets";
+    }
+
+    private void QuickGenerateSingleAsset(ApiIntegrationModel api, ApiOperationSpec op, AssetKind kind)
+    {
+        var name = kind == AssetKind.Dcn ? op.DefaultDcnName : op.DefaultUinName;
+        var created = StudioState.GenerateAssetsFromApi(api.Id, [(op, kind, name)]);
+        if (created.Count > 0)
+        {
+            ToastService.ShowSuccess("Asset Generated", $"Created draft '{created[0].FileName}' in Project Explorer.");
+        }
+    }
+
+    private void ExecuteAssetGeneration()
+    {
+        if (ActiveApi is null) return;
+        var queue = new List<(ApiOperationSpec, AssetKind, string)>();
+        foreach (var row in _genRows)
+        {
+            if (row.GenerateDcn) queue.Add((row.Operation, AssetKind.Dcn, row.DcnName));
+            if (row.GenerateUin) queue.Add((row.Operation, AssetKind.Uin, row.UinName));
+        }
+        if (queue.Count == 0) return;
+
+        _lastGeneratedAssets = StudioState.GenerateAssetsFromApi(ActiveApi.Id, queue);
+        ToastService.ShowSuccess("Assets Generated", $"Generated {_lastGeneratedAssets.Count} draft asset(s) from {ActiveApi.Name}.");
+    }
+
+    private string GetGenerationPreviewXml()
+    {
+        if (ActiveApi is null) return string.Empty;
+        var row = _genRows.FirstOrDefault(r => r.Operation.OperationId == _previewGenOpId) ?? _genRows.FirstOrDefault();
+        if (row is null) return string.Empty;
+
+        return _genPreviewKind == ".uin XML"
+            ? ApiIntegrationCatalogFactory.GenerateUinXml(ActiveApi, row.Operation, row.UinName)
+            : ApiIntegrationCatalogFactory.GenerateDcnXml(ActiveApi, row.Operation, row.DcnName);
+    }
+
+    private void OpenUpdateAvailable(ApiIntegrationModel api)
+    {
+        _activeApiId = api.Id;
+        _view = api.HasPendingUpgrade ? ApiView.UpdateAvailable : ApiView.NoUpdates;
+        _activePreset = api.HasPendingUpgrade ? "update-available" : "no-updates";
+    }
+
+    private void CheckUpdatesForApi(ApiIntegrationModel api)
+    {
+        _activeApiId = api.Id;
+        var hasUpdate = StudioState.CheckForApiUpdates(api.Id);
+        _view = hasUpdate ? ApiView.UpdateAvailable : ApiView.NoUpdates;
+        _activePreset = hasUpdate ? "update-available" : "no-updates";
+        if (hasUpdate)
+            ToastService.ShowInfo("Update Available", $"{api.Name} v{api.AvailableVersion} is available for review.");
+        else
+            ToastService.ShowSuccess("Up to Date", $"{api.Name} v{api.CurrentVersion} has no pending updates.");
+    }
+
+    private void RecheckUpToDate(ApiIntegrationModel api)
+    {
+        StudioState.CheckForApiUpdates(api.Id);
+        ToastService.ShowSuccess("No Updates Found", $"{api.Name} v{api.CurrentVersion} matches upstream spec digest.");
+    }
+
+    private void ReplaySupplierUpdateDemo()
+    {
+        StudioState.ResetSupplierApiUpdateState();
+        _activeApiId = "api-supplier";
+        _view = ApiView.UpdateAvailable;
+        _activePreset = "update-available";
+        ToastService.ShowInfo("Update Demo Reset", "Supplier API reset to v2.4.0 with v2.5.0 available.");
+    }
+
+    private void OpenChangeReview(ApiImpactedAssetChange impact)
+    {
+        _selectedImpactId = impact.Id;
+        _view = ApiView.ChangeReview;
+        _activePreset = impact.Kind == AssetKind.Uin ? "review-uin" : "review-dcn";
+    }
+
+    private void SetImpactDecision(ApiImpactedAssetChange impact, AssetChangeDecision decision)
+    {
+        impact.Decision = decision;
+        StudioState.NotifyChanged();
+    }
+
+    private void DecideAndAdvance(ApiImpactedAssetChange impact, AssetChangeDecision decision)
+    {
+        impact.Decision = decision;
+        ToastService.ShowInfo("Decision Recorded", $"{impact.AssetFileName} marked as {decision}.");
+
+        var nextPending = ActiveApi?.ImpactedAssets.FirstOrDefault(i => i.Id != impact.Id && i.Decision == AssetChangeDecision.Pending);
+        if (nextPending is not null)
+        {
+            OpenChangeReview(nextPending);
+        }
+        else
+        {
+            NavigateTo(ApiView.ImpactAnalysis);
+        }
+    }
+
+    private void ApproveAllImpactedAssets()
+    {
+        if (ActiveApi is null) return;
+        foreach (var item in ActiveApi.ImpactedAssets)
+            item.Decision = AssetChangeDecision.Approved;
+        ToastService.ShowSuccess("All Approved", $"Approved all {ActiveApi.ImpactedAssets.Count} impacted asset updates.");
+        StudioState.NotifyChanged();
+    }
+
+    private void ApplyUpgradeAndShowResults()
+    {
+        if (ActiveApi is null) return;
+        var summary = StudioState.ApplyApiUpgrade(ActiveApi.Id);
+        if (summary is not null)
+        {
+            _view = ApiView.UpdateResults;
+            _activePreset = "update-results";
+            ToastService.ShowSuccess("API Upgraded", $"{ActiveApi.Name} upgraded to v{ActiveApi.CurrentVersion} ({summary.UpdatedAssetFiles.Count} asset(s) updated).");
+        }
+    }
+
+    private void OpenAssetByFileName(string fileName)
+    {
+        var asset = StudioState.Assets.FirstOrDefault(a => string.Equals(a.FileName, fileName, StringComparison.OrdinalIgnoreCase));
+        if (asset is not null)
+        {
+            OpenAsset(asset);
+        }
+        else
+        {
+            ToastService.ShowInfo("Asset Not Generated Yet", $"Generate '{fileName}' first from the Generate Assets tab.");
+        }
+    }
+
+    private void OpenAsset(StudioAsset asset)
+    {
+        var parameters = new Dictionary<string, object?> { ["AssetId"] = asset.Id };
+        switch (asset.Kind)
+        {
+            case AssetKind.Bpmn:
+                MdiService.OpenDocument<BpmnDesignerDocument>(id: $"asset-{asset.Id}", parameters: parameters);
+                break;
+            case AssetKind.Uin:
+                MdiService.OpenDocument<UinEditorDocument>(id: $"asset-{asset.Id}", parameters: parameters);
+                break;
+            case AssetKind.Dcn:
+                MdiService.OpenDocument<DcnDesignerDocument>(id: $"asset-{asset.Id}", parameters: parameters);
+                break;
+        }
+    }
+
+    private static IReadOnlyList<string> SplitLines(string text) =>
+        text.Replace("\r\n", "\n").Split('\n');
 
     private static string GetMethodClass(string method) => method.ToUpperInvariant() switch
     {
@@ -124,6 +1443,13 @@
         ApiDiffChangeType.Modified => BadgeColor.Brand,
         ApiDiffChangeType.Breaking => BadgeColor.Danger,
         _ => BadgeColor.Subtle
+    };
+
+    private static BadgeColor GetDecisionColor(AssetChangeDecision decision) => decision switch
+    {
+        AssetChangeDecision.Approved => BadgeColor.Success,
+        AssetChangeDecision.Skipped => BadgeColor.Subtle,
+        _ => BadgeColor.Warning
     };
 
     private void HandleStateChanged() => InvokeAsync(StateHasChanged);

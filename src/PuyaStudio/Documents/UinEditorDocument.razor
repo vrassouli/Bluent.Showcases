@@ -1,6 +1,7 @@
 @implements IMdiDocument
 @implements IDisposable
 @inject StudioStateService StudioState
+@inject IMdiService MdiService
 @inject IToastService ToastService
 
 <div class="ps-doc-root">
@@ -14,17 +15,38 @@
                                    OnSave="SaveXmlBuffer" />
                 <UndoToolbarButton CommandManager="@CommandManager" />
                 <RedoToolbarButton CommandManager="@CommandManager" />
+                <ToolbarDivider />
                 @if (_mode == "XML")
                 {
-                    <ToolbarDivider />
                     <ToolbarButton Icon="@FluentIcons.Checkmark"
                                    Text="Validate XML"
                                    OnClick="ValidateXml" />
                 }
+                else if (_mode == "Designer (Phase 2)")
+                {
+                    <ToolbarButton Icon="@FluentIcons.ArrowSync"
+                                   Text="Sync to XML"
+                                   OnClick="SyncDesignerToXml" />
+                }
+                <ToolbarButton Icon="@FluentIcons.Play"
+                               Text="Test in Workbench"
+                               OnClick="OpenInTestWorkbench" />
             </Toolbar>
         </div>
 
         <div class="ps-row-gap" style="gap: 8px;">
+            @if (_mode == "Designer (Phase 2)")
+            {
+                <Badge Text="Phase 2 Reference"
+                       Color="BadgeColor.Informative"
+                       Appearance="BadgeAppearance.Tint"
+                       Size="BadgeSize.Small" />
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Subtle"
+                        Icon="@FluentIcons.Options"
+                        Text="@(_showInspector ? "Hide Inspector" : "Inspector")"
+                        OnClick="@(() => _showInspector = !_showInspector)" />
+            }
             @if (_asset?.IsDraft == true)
             {
                 <Badge Text="@($"Draft ({_asset.VersionBadge})")"
@@ -62,7 +84,7 @@
                       aria-label="UIN XML Source Editor"></textarea>
         </div>
     }
-    else
+    else if (_mode == "Preview")
     {
         <div class="ps-doc-body">
             <div class="ps-uin-preview-shell">
@@ -127,14 +149,215 @@
             </div>
         </div>
     }
+    else
+    {
+        <div class="ps-doc-split">
+            <aside class="ps-stencil-palette" style="width: 210px;" aria-label="Form Controls Toolbox">
+                <div class="ps-stencil-group-title">Input Controls</div>
+                <button type="button" class="ps-stencil-item" @onclick="@(() => AddControl("TextField", "New Text Field", "CustomField"))">
+                    <Icon Value="@FluentIcons.WindowDevTools" />
+                    <span>Text Field</span>
+                </button>
+                <button type="button" class="ps-stencil-item" @onclick="@(() => AddControl("SelectField", "Dropdown Lookup", "LookupValue", "Option A,Option B,Option C"))">
+                    <Icon Value="@FluentIcons.Options" />
+                    <span>Select / Lookup</span>
+                </button>
+                <button type="button" class="ps-stencil-item" @onclick="@(() => AddControl("NumericField", "Amount / Quantity", "NumericValue"))">
+                    <Icon Value="@FluentIcons.Add" />
+                    <span>Numeric Field</span>
+                </button>
+                <button type="button" class="ps-stencil-item" @onclick="@(() => AddControl("DateField", "Target Delivery Date", "DeliveryDate"))">
+                    <Icon Value="@FluentIcons.Flow" />
+                    <span>Date Field</span>
+                </button>
+                <button type="button" class="ps-stencil-item" @onclick="@(() => AddControl("TextArea", "Comments / Notes", "Notes", span: 2))">
+                    <Icon Value="@FluentIcons.WindowConsole" />
+                    <span>Multi-line Text</span>
+                </button>
+                <button type="button" class="ps-stencil-item" @onclick="@(() => AddControl("Checkbox", "Requires Manager Sign-off", "RequiresSignOff", span: 2))">
+                    <Icon Value="@FluentIcons.CheckmarkCircle" />
+                    <span>Checkbox</span>
+                </button>
+
+                <div class="ps-stencil-group-title">Layout &amp; Actions</div>
+                <button type="button" class="ps-stencil-item" @onclick="@(() => AddControl("MessageBar", "Policy Notice Banner", "PolicyAlert", "Informative", span: 2))">
+                    <Icon Value="@FluentIcons.ShieldLock" />
+                    <span>Message Bar</span>
+                </button>
+                <button type="button" class="ps-stencil-item" @onclick="@(() => AddControl("Button", "Approve & Continue", "CompleteTask", "Primary"))">
+                    <Icon Value="@FluentIcons.Play" />
+                    <span>Action Button</span>
+                </button>
+
+                <div class="ps-stencil-group-title" style="margin-top: 10px;">DataBag Bindings</div>
+                <div class="ps-card" style="padding: 8px 10px; background: var(--ps-surface-subtle); font-size: 11.5px;">
+                    <div class="ps-mono" style="font-weight: 600; margin-bottom: 4px;">OrderFulfillment.bpmn</div>
+                    <div class="ps-muted">Bound fields: @_controls.Count</div>
+                    <div class="ps-muted">Source: <span class="ps-mono">SupplierApi.dcn</span></div>
+                </div>
+            </aside>
+
+            <div class="ps-doc-body ps-uin-designer-stage">
+                <div class="ps-uin-canvas-bar">
+                    <div class="ps-row-gap">
+                        <span class="ps-muted" style="font-size: 12px; font-weight: 600;">Viewport:</span>
+                        <SegmentedSwitch Options="@_viewports" @bind-Value="_designerViewport" AriaLabel="Canvas viewport size" />
+                    </div>
+                    <div class="ps-row-gap">
+                        <span class="ps-muted" style="font-size: 11.5px;">Click any control to edit bindings &amp; validation</span>
+                        <Button Size="ButtonSize.Small"
+                                Appearance="ButtonAppearance.Outline"
+                                Icon="@FluentIcons.ArrowSync"
+                                Text="Sync Canvas → XML"
+                                OnClick="SyncDesignerToXml" />
+                    </div>
+                </div>
+
+                <div class="ps-uin-designer-sheet @GetViewportClass()">
+                    <div class="ps-row-between" style="margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--ps-border-subtle);">
+                        <div>
+                            <h3 style="margin: 0; font-size: 18px;">@(_asset?.Name == "SupplierDetails" ? "Supplier Profile" : "Purchase Request")</h3>
+                            <div class="ps-mono ps-muted" style="font-size: 11.5px;">@(_asset?.FileName ?? "PurchaseRequest.uin") · Visual Form Canvas (Phase 2)</div>
+                        </div>
+                        <Badge Text="@($"{_controls.Count} controls")" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                    </div>
+
+                    @foreach (var sectionGroup in _controls.GroupBy(c => c.SectionTitle))
+                    {
+                        <div class="ps-uin-section-box">
+                            <div class="ps-uin-section-header">
+                                <span>@sectionGroup.Key</span>
+                                <span class="ps-mono ps-muted" style="font-size: 10.5px;">&lt;Section Title="@sectionGroup.Key" /&gt;</span>
+                            </div>
+
+                            <div class="ps-uin-designer-grid">
+                                @foreach (var ctrl in sectionGroup)
+                                {
+                                    var captured = ctrl;
+                                    var isSelected = _selectedControl?.ControlId == captured.ControlId;
+                                    var spanClass = captured.ColumnSpan >= 2 ? "span-2" : "";
+                                    <div class="ps-uin-field-box @spanClass @(isSelected ? "selected" : "")"
+                                         @onclick="@(() => SelectControl(captured))">
+                                        <div class="ps-uin-field-meta">
+                                            <div class="ps-row-gap" style="gap: 5px;">
+                                                <Badge Text="@captured.ControlType" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                                <span class="ps-mono ps-muted" style="font-size: 10.5px;">@captured.BindingPath</span>
+                                                @if (captured.Required)
+                                                {
+                                                    <span style="color: var(--ps-danger); font-weight: 700; font-size: 11px;">*</span>
+                                                }
+                                            </div>
+
+                                            @if (isSelected)
+                                            {
+                                                <div class="ps-row-gap" style="gap: 3px;" @onclick:stopPropagation="true">
+                                                    <button type="button" class="ps-mini-icon-btn" title="Move Up" @onclick="@(() => MoveControl(captured, -1))">↑</button>
+                                                    <button type="button" class="ps-mini-icon-btn" title="Move Down" @onclick="@(() => MoveControl(captured, 1))">↓</button>
+                                                    <button type="button" class="ps-mini-icon-btn" title="Toggle 1/2 Column Width" @onclick="@(() => ToggleColumnSpan(captured))">@(captured.ColumnSpan >= 2 ? "1col" : "2col")</button>
+                                                    <button type="button" class="ps-mini-icon-btn danger" title="Delete Control" @onclick="@(() => RemoveControl(captured))">×</button>
+                                                </div>
+                                            }
+                                        </div>
+
+                                        @if (captured.ControlType == "Checkbox")
+                                        {
+                                            <div style="pointer-events: none; padding-top: 4px;">
+                                                <Checkbox Value="false" Label="@captured.Label" />
+                                            </div>
+                                        }
+                                        else if (captured.ControlType == "MessageBar")
+                                        {
+                                            <div style="pointer-events: none;">
+                                                <MessageBar Intent="MessageBarIntent.Info" Title="@captured.Label">
+                                                    @(string.IsNullOrWhiteSpace(captured.Placeholder) ? "Conditional runtime banner evaluated against DataBag." : captured.Placeholder)
+                                                </MessageBar>
+                                            </div>
+                                        }
+                                        else if (captured.ControlType == "Button")
+                                        {
+                                            <div style="pointer-events: none; padding-top: 4px;">
+                                                <Button Text="@captured.Label"
+                                                        Appearance="@(captured.OptionsOrSource == "Secondary" ? ButtonAppearance.Outline : ButtonAppearance.Primary)"
+                                                        Size="ButtonSize.Small" />
+                                            </div>
+                                        }
+                                        else if (captured.ControlType == "SelectField")
+                                        {
+                                            <div class="ps-form-field" style="pointer-events: none;">
+                                                <Label Text="@captured.Label" Required="@(captured.Required ? LabelRequiredState.Required : default)" />
+                                                <SelectField Value="@string.Empty">
+                                                    <option>@(string.IsNullOrWhiteSpace(captured.OptionsOrSource) ? "Select option..." : captured.OptionsOrSource)</option>
+                                                </SelectField>
+                                            </div>
+                                        }
+                                        else if (captured.ControlType == "NumericField")
+                                        {
+                                            <div class="ps-form-field" style="pointer-events: none;">
+                                                <Label Text="@captured.Label" Required="@(captured.Required ? LabelRequiredState.Required : default)" />
+                                                <NumericField Value="25000m" />
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="ps-form-field" style="pointer-events: none;">
+                                                <Label Text="@captured.Label" Required="@(captured.Required ? LabelRequiredState.Required : default)" />
+                                                <TextField Value="@string.Empty"
+                                                           Placeholder="@(string.IsNullOrWhiteSpace(captured.Placeholder) ? $"Enter {captured.Label.ToLowerInvariant()}..." : captured.Placeholder)"
+                                                           ReadOnly="@captured.ReadOnly"
+                                                           Rows="@(captured.ControlType == "TextArea" ? 2 : 1)" />
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            @if (_showInspector)
+            {
+                <aside class="ps-doc-inspector" aria-label="Control Properties Inspector">
+                    <div class="ps-doc-inspector-header">
+                        <div>
+                            <div style="font-size: 12.5px; font-weight: 600;">Control Properties</div>
+                            <div class="ps-mono ps-muted" style="font-size: 11px;">@(_selectedControl?.ControlId ?? "Select a control")</div>
+                        </div>
+                        <Badge Text="@(_selectedControl?.ControlType ?? "Form")" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                    </div>
+                    <div class="ps-doc-inspector-body">
+                        @if (_selectedControl is not null)
+                        {
+                            <PropertyEditor Object="@_selectedControl"
+                                            Categorize="true"
+                                            LabelWidth="112"
+                                            CommandManager="@CommandManager"
+                                            PropertyUpdated="HandleControlPropertyUpdated" />
+                        }
+                        else
+                        {
+                            <div class="ps-muted" style="font-size: 12px;">Click any control on the form canvas to inspect its bindings, validation rules, and layout span.</div>
+                        }
+                    </div>
+                </aside>
+            }
+        </div>
+    }
 </div>
 
 @code {
     [Parameter] public CommandManager CommandManager { get; set; } = default!;
     [Parameter] public string AssetId { get; set; } = "uin-purchase-request";
+    [Parameter] public string InitialMode { get; set; } = "XML";
 
-    private static readonly string[] _modes = ["XML", "Preview"];
+    private static readonly string[] _modes = ["XML", "Preview", "Designer (Phase 2)"];
+    private static readonly string[] _viewports = ["Desktop", "Tablet", "Mobile"];
+
     private string _mode = "XML";
+    private bool _modeInitialized;
+    private string _designerViewport = "Desktop";
+    private bool _showInspector = true;
+
     private StudioAsset? _asset;
     private string _xmlBuffer = string.Empty;
 
@@ -145,6 +368,10 @@
     private string _justification = "Replacement developer workstations for runner cluster verification.";
     private bool _expedite;
 
+    private List<UinControlInspectorModel> _controls = [];
+    private UinControlInspectorModel? _selectedControl;
+    private int _controlSeq = 10;
+
     public string Title => _asset?.FileName ?? "PurchaseRequest.uin";
     public IconDefinition Icon => FluentIcons.WindowDevTools;
     public List<DocumentToolbarItem> Items { get; } = [];
@@ -154,8 +381,23 @@
     {
         _asset = StudioState.GetAsset(AssetId) ?? StudioState.Assets.FirstOrDefault(a => a.Kind == AssetKind.Uin);
         _xmlBuffer = _asset?.XmlContent ?? string.Empty;
+        SeedDesignerControls();
         StudioState.StateChanged += HandleStateChanged;
         CommandManager.CommandExecuted += HandleCommandManagerChanged;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!_modeInitialized && !string.IsNullOrWhiteSpace(InitialMode))
+        {
+            _mode = InitialMode switch
+            {
+                "designer" or "phase2" or "Designer (Phase 2)" => "Designer (Phase 2)",
+                "preview" or "Preview" => "Preview",
+                _ => "XML"
+            };
+            _modeInitialized = true;
+        }
     }
 
     public void OnActivated()
@@ -164,6 +406,208 @@
     }
 
     public void OnDeactivated() { }
+
+    private void SeedDesignerControls()
+    {
+        _controls =
+        [
+            new UinControlInspectorModel
+            {
+                ControlId = "ctrl_title",
+                ControlType = "TextField",
+                SectionTitle = "Request Metadata",
+                Label = "Request Title",
+                Placeholder = "Q4 Hardware Refresh",
+                BindingPath = "RequestTitle",
+                ColumnSpan = 1,
+                Required = true
+            },
+            new UinControlInspectorModel
+            {
+                ControlId = "ctrl_dept",
+                ControlType = "SelectField",
+                SectionTitle = "Request Metadata",
+                Label = "Department",
+                OptionsOrSource = "Engineering,Operations,Finance,Facilities",
+                BindingPath = "Department",
+                ColumnSpan = 1
+            },
+            new UinControlInspectorModel
+            {
+                ControlId = "ctrl_supplier",
+                ControlType = "SelectField",
+                SectionTitle = "Request Metadata",
+                Label = "Preferred Supplier",
+                OptionsOrSource = "SupplierApi.dcn#GetSupplierById",
+                BindingPath = "SupplierCode",
+                ColumnSpan = 1,
+                Required = true
+            },
+            new UinControlInspectorModel
+            {
+                ControlId = "ctrl_total",
+                ControlType = "NumericField",
+                SectionTitle = "Request Metadata",
+                Label = "Estimated Total (USD)",
+                Placeholder = "0.00",
+                BindingPath = "EstimatedTotal",
+                ColumnSpan = 1,
+                Required = true
+            },
+            new UinControlInspectorModel
+            {
+                ControlId = "ctrl_justification",
+                ControlType = "TextArea",
+                SectionTitle = "Justification & Delivery",
+                Label = "Business Justification",
+                Placeholder = "Explain operational need and budget alignment...",
+                BindingPath = "BusinessJustification",
+                ColumnSpan = 2
+            },
+            new UinControlInspectorModel
+            {
+                ControlId = "ctrl_expedite",
+                ControlType = "Checkbox",
+                SectionTitle = "Justification & Delivery",
+                Label = "Request expedited air freight (+$450)",
+                BindingPath = "ExpediteShipping",
+                ColumnSpan = 2
+            },
+            new UinControlInspectorModel
+            {
+                ControlId = "ctrl_submit",
+                ControlType = "Button",
+                SectionTitle = "Actions",
+                Label = "Submit for Approval",
+                OptionsOrSource = "Primary",
+                BindingPath = "CompleteTask",
+                ColumnSpan = 1
+            }
+        ];
+        _selectedControl = _controls[0];
+    }
+
+    private void SelectControl(UinControlInspectorModel ctrl)
+    {
+        _selectedControl = ctrl;
+    }
+
+    private void AddControl(string controlType, string label, string binding, string optionsOrSource = "", int span = 1)
+    {
+        var section = controlType == "Button"
+            ? "Actions"
+            : (_selectedControl?.SectionTitle is { } s && s != "Actions" ? s : "Request Metadata");
+
+        var ctrl = new UinControlInspectorModel
+        {
+            ControlId = $"ctrl_{++_controlSeq}",
+            ControlType = controlType,
+            SectionTitle = section,
+            Label = label,
+            BindingPath = $"{binding}{_controlSeq}",
+            OptionsOrSource = optionsOrSource,
+            ColumnSpan = span
+        };
+        _controls.Add(ctrl);
+        _selectedControl = ctrl;
+        StudioState.AddConsoleLog("FormDesigner", "INFO", $"Added {controlType} '{label}' to section '{section}'.");
+        ToastService.ShowInfo("Control Added", $"Added {controlType} ({ctrl.BindingPath}) to canvas.");
+    }
+
+    private void MoveControl(UinControlInspectorModel ctrl, int delta)
+    {
+        var idx = _controls.IndexOf(ctrl);
+        var next = idx + delta;
+        if (idx < 0 || next < 0 || next >= _controls.Count) return;
+        _controls.RemoveAt(idx);
+        _controls.Insert(next, ctrl);
+    }
+
+    private void ToggleColumnSpan(UinControlInspectorModel ctrl)
+    {
+        ctrl.ColumnSpan = ctrl.ColumnSpan >= 2 ? 1 : 2;
+    }
+
+    private void RemoveControl(UinControlInspectorModel ctrl)
+    {
+        _controls.Remove(ctrl);
+        if (_selectedControl == ctrl)
+            _selectedControl = _controls.FirstOrDefault();
+    }
+
+    private Task HandleControlPropertyUpdated()
+    {
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private void SyncDesignerToXml()
+    {
+        var sb = new System.Text.StringBuilder();
+        var pageId = $"{(_asset?.Name ?? "PurchaseRequest")}Page";
+        sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+        sb.AppendLine($"<Page xmlns=\"http://schemas.puya.studio/ui/2025/04\" Id=\"{pageId}\" Title=\"{(_asset?.Name ?? "Purchase Request")}\">");
+
+        foreach (var group in _controls.GroupBy(c => c.SectionTitle))
+        {
+            if (string.Equals(group.Key, "Actions", StringComparison.OrdinalIgnoreCase))
+            {
+                sb.AppendLine("  <Actions>");
+                foreach (var btn in group)
+                {
+                    var app = string.IsNullOrWhiteSpace(btn.OptionsOrSource) ? "Primary" : btn.OptionsOrSource;
+                    sb.AppendLine($"    <Button Text=\"{btn.Label}\" Appearance=\"{app}\" Action=\"{btn.BindingPath}\" />");
+                }
+                sb.AppendLine("  </Actions>");
+            }
+            else
+            {
+                sb.AppendLine($"  <Section Title=\"{group.Key}\" Columns=\"2\">");
+                foreach (var ctrl in group)
+                {
+                    var tag = ctrl.ControlType == "TextArea" ? "TextField" : ctrl.ControlType;
+                    var req = ctrl.Required ? " Required=\"true\"" : string.Empty;
+                    var ro = ctrl.ReadOnly ? " ReadOnly=\"true\"" : string.Empty;
+                    var rows = ctrl.ControlType == "TextArea" ? " Rows=\"3\"" : string.Empty;
+                    var span = ctrl.ColumnSpan >= 2 ? " ColSpan=\"2\"" : string.Empty;
+                    var extra = ctrl.ControlType == "SelectField" && !string.IsNullOrWhiteSpace(ctrl.OptionsOrSource)
+                        ? (ctrl.OptionsOrSource.Contains(".dcn", StringComparison.OrdinalIgnoreCase)
+                            ? $" Source=\"{ctrl.OptionsOrSource}\""
+                            : $" Options=\"{ctrl.OptionsOrSource}\"")
+                        : string.Empty;
+                    sb.AppendLine($"    <{tag} Binding=\"{ctrl.BindingPath}\" Label=\"{ctrl.Label}\"{extra}{req}{ro}{rows}{span} />");
+                }
+                sb.AppendLine("  </Section>");
+            }
+        }
+
+        sb.AppendLine("</Page>");
+        var generated = sb.ToString();
+        CommandManager.Do(new TextBufferChangeCommand(_xmlBuffer, generated, value => _xmlBuffer = value));
+        if (_asset is not null)
+            StudioState.UpdateAssetXml(_asset.Id, _xmlBuffer);
+
+        StudioState.AddConsoleLog("FormDesigner", "INFO", $"Synchronized {_controls.Count} visual controls into {_asset?.FileName ?? "PurchaseRequest.uin"} XML.");
+        ToastService.ShowSuccess("Canvas Synced to XML", $"Generated ui/2025/04 XML from {_controls.Count} controls.");
+    }
+
+    private string GetViewportClass() => _designerViewport switch
+    {
+        "Tablet" => "tablet",
+        "Mobile" => "mobile",
+        _ => "desktop"
+    };
+
+    private void OpenInTestWorkbench()
+    {
+        MdiService.OpenDocument<TestWorkbenchDocument>(
+            id: "sys-test-workbench-uin",
+            parameters: new Dictionary<string, object?>
+            {
+                ["InitialMode"] = "uin",
+                ["InitialAssetId"] = _asset?.Id
+            });
+    }
 
     private void HandleXmlInput(ChangeEventArgs args)
     {
@@ -174,6 +618,7 @@
     }
 
     private void HandleCommandManagerChanged(object? sender, EventArgs args) => _ = InvokeAsync(StateHasChanged);
+
     private void ValidateXml()
     {
         var valid = _xmlBuffer.Contains("<Page", StringComparison.Ordinal) && _xmlBuffer.Contains("</Page>", StringComparison.Ordinal);

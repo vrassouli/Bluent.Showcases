@@ -41,12 +41,40 @@ public enum RunnerStatus
     Offline
 }
 
+public enum RunnerActivationState
+{
+    Active,
+    PendingActivation,
+    Revoked
+}
+
+public enum ContributorRole
+{
+    Owner,
+    Editor,
+    Viewer
+}
+
+public enum InvitationStatus
+{
+    Pending,
+    Expired,
+    Revoked
+}
+
 public enum ApiDiffChangeType
 {
     Added,
     Modified,
     Breaking,
     Unchanged
+}
+
+public enum AssetChangeDecision
+{
+    Pending,
+    Approved,
+    Skipped
 }
 
 public sealed class StudioAsset
@@ -199,19 +227,92 @@ public sealed class ApiEndpointDiff
     public ApiDiffChangeType ChangeType { get; set; }
     public string Summary { get; set; } = string.Empty;
     public string ImpactedAsset { get; set; } = string.Empty;
+    public List<string> SchemaChanges { get; set; } = [];
     public bool SelectedForUpgrade { get; set; } = true;
+}
+
+public sealed class ApiParameterSpec
+{
+    public string Name { get; set; } = string.Empty;
+    public string Location { get; set; } = "Path";
+    public string Type { get; set; } = "string";
+    public bool Required { get; set; }
+    public string Description { get; set; } = string.Empty;
+}
+
+public sealed class ApiOperationSpec
+{
+    public string OperationId { get; set; } = string.Empty;
+    public string Method { get; set; } = "GET";
+    public string Path { get; set; } = string.Empty;
+    public string Tag { get; set; } = "General";
+    public string Summary { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string AuthScheme { get; set; } = "OAuth2ClientCredentials";
+    public string DefaultDcnName { get; set; } = string.Empty;
+    public string DefaultUinName { get; set; } = string.Empty;
+    public List<ApiParameterSpec> Parameters { get; set; } = [];
+    public string RequestSchemaJson { get; set; } = string.Empty;
+    public string ResponseSchemaJson { get; set; } = string.Empty;
+    public List<string> LinkedAssets { get; set; } = [];
+}
+
+public sealed class ApiImpactedAssetChange
+{
+    public string Id { get; set; } = string.Empty;
+    public string AssetFileName { get; set; } = string.Empty;
+    public AssetKind Kind { get; set; } = AssetKind.Dcn;
+    public string Severity { get; set; } = "Review Required";
+    public string Summary { get; set; } = string.Empty;
+    public string TriggeringEndpoint { get; set; } = string.Empty;
+    public int AddedLines { get; set; }
+    public int ModifiedLines { get; set; }
+    public string BeforeXml { get; set; } = string.Empty;
+    public string AfterXml { get; set; } = string.Empty;
+    public AssetChangeDecision Decision { get; set; } = AssetChangeDecision.Pending;
+}
+
+public sealed class ApiUpgradeSummary
+{
+    public string IntegrationName { get; set; } = string.Empty;
+    public string FromVersion { get; set; } = string.Empty;
+    public string ToVersion { get; set; } = string.Empty;
+    public string CompletedAt { get; set; } = DateTime.Now.ToString("HH:mm:ss");
+    public List<string> UpdatedAssetFiles { get; set; } = [];
+    public List<string> SkippedAssetFiles { get; set; } = [];
+    public int BreakingChangesResolved { get; set; }
 }
 
 public sealed class ApiIntegrationModel
 {
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
     public string BaseUrl { get; set; } = string.Empty;
+    public string SourceUrl { get; set; } = string.Empty;
+    public string AuthScheme { get; set; } = "OAuth2 Client Credentials";
     public string CurrentVersion { get; set; } = string.Empty;
     public string AvailableVersion { get; set; } = string.Empty;
     public bool HasPendingUpgrade { get; set; }
     public string SpecFormat { get; set; } = "OpenAPI 3.1";
+    public string ImportedAt { get; set; } = "3 days ago";
+    public string LastCheckedAt { get; set; } = "5 mins ago";
+    public string SpecHash { get; set; } = "sha256:8f41c2...9a0d";
+    public List<string> UpdateReleaseNotes { get; set; } = [];
+    public List<ApiOperationSpec> Operations { get; set; } = [];
     public List<ApiEndpointDiff> Diffs { get; set; } = [];
+    public List<ApiImpactedAssetChange> ImpactedAssets { get; set; } = [];
+    public ApiUpgradeSummary? LastUpgradeSummary { get; set; }
+}
+
+public sealed class RunnerSyncEvent
+{
+    public string Timestamp { get; set; } = string.Empty;
+    public string ProjectName { get; set; } = string.Empty;
+    public string Status { get; set; } = "Synced";
+    public int AssetsCount { get; set; }
+    public int DurationMs { get; set; }
+    public string Message { get; set; } = string.Empty;
 }
 
 public sealed class RunnerNodeModel
@@ -222,10 +323,19 @@ public sealed class RunnerNodeModel
     public string Environment { get; set; } = string.Empty;
     public string Version { get; set; } = "2.8.4";
     public RunnerStatus Status { get; set; } = RunnerStatus.Online;
+    public RunnerActivationState ActivationState { get; set; } = RunnerActivationState.Active;
+    public string PrimaryEndpoint { get; set; } = string.Empty;
+    public string ApiKeyPrefix { get; set; } = "puya_rk_live_9f2a";
+    public string ApiKeyCreatedAt { get; set; } = "14 days ago";
+    public string PublicKeyFingerprint { get; set; } = "SHA256:9f84:c2a1:4e7b:d011";
+    public string SyncStatus { get; set; } = "Synced";
+    public string LastSyncAt { get; set; } = "4 mins ago";
     public int ActiveFlows { get; set; }
     public int CpuPercent { get; set; }
     public int MemoryPercent { get; set; }
     public string LastHeartbeat { get; set; } = "2s ago";
+    public List<string> AssignedProjects { get; set; } = [];
+    public List<RunnerSyncEvent> SyncHistory { get; set; } = [];
 }
 
 public sealed class WorkbenchProblem
@@ -247,25 +357,116 @@ public sealed class ConsoleLogEntry
 
 public sealed class AccessPolicyRule
 {
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string PolicyName { get; set; } = string.Empty;
     public string Role { get; set; } = string.Empty;
     public string Scope { get; set; } = string.Empty;
     public string Permissions { get; set; } = string.Empty;
+    public string Effect { get; set; } = "Allow";
+    public string ConditionExpression { get; set; } = string.Empty;
     public bool Inherited { get; set; }
+    public bool IsEnabled { get; set; } = true;
 }
 
 public sealed class DiscoveryCatalogEntry
 {
     public string ServiceKey { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
+    public string Category { get; set; } = "External Service";
     public string Protocol { get; set; } = string.Empty;
     public string Endpoint { get; set; } = string.Empty;
+    public string Visibility { get; set; } = "Authenticated";
+    public string Version { get; set; } = "v1";
+    public string Description { get; set; } = string.Empty;
     public string Status { get; set; } = "Healthy";
 }
+
+public sealed class ProjectContributorModel
+{
+    public string Id { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public ContributorRole Role { get; set; } = ContributorRole.Editor;
+    public string Department { get; set; } = string.Empty;
+    public string JoinedAt { get; set; } = "2 months ago";
+    public string LastActive { get; set; } = "Online now";
+}
+
+public sealed class ProjectInvitationModel
+{
+    public string Id { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public ContributorRole Role { get; set; } = ContributorRole.Editor;
+    public InvitationStatus Status { get; set; } = InvitationStatus.Pending;
+    public string InvitedBy { get; set; } = "A. Rahimi";
+    public string SentAt { get; set; } = "Just now";
+    public string ExpiresIn { get; set; } = "7 days";
+}
+
 public enum StudioAppSection
 {
     Projects,
     Runners,
-    Workspace
+    Workspace,
+    Invitation
+}
+
+public enum InvitationFlowState
+{
+    Landing,
+    SignIn,
+    CreateAccount,
+    AuthenticatedConfirmation,
+    Confirmed,
+    Expired,
+    Revoked,
+    AlreadyAccepted,
+    EmailMismatch
+}
+
+public sealed class UinControlInspectorModel
+{
+    [Category("Identity")]
+    [DisplayName("Control ID")]
+    [ReadOnly(true)]
+    public string ControlId { get; set; } = string.Empty;
+
+    [Category("Identity")]
+    [DisplayName("Control Type")]
+    [ReadOnly(true)]
+    public string ControlType { get; set; } = "TextField";
+
+    [Category("Identity")]
+    [DisplayName("Section")]
+    public string SectionTitle { get; set; } = "Request Metadata";
+
+    [Category("Content")]
+    [DisplayName("Label")]
+    public string Label { get; set; } = string.Empty;
+
+    [Category("Content")]
+    [DisplayName("Placeholder")]
+    public string Placeholder { get; set; } = string.Empty;
+
+    [Category("Content")]
+    [DisplayName("Options / Source")]
+    public string OptionsOrSource { get; set; } = string.Empty;
+
+    [Category("Data Binding")]
+    [DisplayName("Binding Path")]
+    public string BindingPath { get; set; } = string.Empty;
+
+    [Category("Data Binding")]
+    [DisplayName("Column Span (1-2)")]
+    public int ColumnSpan { get; set; } = 1;
+
+    [Category("Validation & State")]
+    [DisplayName("Required")]
+    public bool Required { get; set; }
+
+    [Category("Validation & State")]
+    [DisplayName("Read Only")]
+    public bool ReadOnly { get; set; }
 }
 
 public sealed class StudioProjectModel

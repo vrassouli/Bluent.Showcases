@@ -1,0 +1,1258 @@
+@implements IMdiDocument
+@implements IDisposable
+@inject StudioStateService StudioState
+@inject IDialogService DialogService
+@inject IToastService ToastService
+@inject IMdiService MdiService
+
+<div class="ps-doc-root">
+    <div class="ps-doc-toolbar">
+        <div class="ps-row-gap" style="gap: 8px; flex-wrap: wrap;">
+            <SegmentedSwitch Options="@_modes"
+                             Value="@_mode"
+                             ValueChanged="OnModeChanged"
+                             AriaLabel="Test Workbench target kind" />
+
+            <div class="ps-row-gap" style="gap: 6px;">
+                <span class="ps-muted" style="font-size: 11.5px; font-weight: 600;">Runner:</span>
+                <SelectField TValue="string"
+                             Value="@_selectedRunnerId"
+                             ValueChanged="OnRunnerChanged"
+                             Style="width: 225px;">
+                    @foreach (var runner in StudioState.Runners)
+                    {
+                        <option value="@runner.Id">@runner.Name (@runner.Environment · @runner.Status)</option>
+                    }
+                    <option value="@SimulatedOfflineRunnerId">EU-Edge Runner (Simulated Offline)</option>
+                </SelectField>
+                <Badge Text="@RunnerBadgeText"
+                       Color="@RunnerBadgeColor"
+                       Appearance="BadgeAppearance.Tint"
+                       Size="BadgeSize.Small" />
+            </div>
+        </div>
+
+        <div class="ps-row-gap" style="gap: 6px;">
+            <span class="ps-muted" style="font-size: 11.5px;">Simulation:</span>
+            <SelectField @bind-Value="_simulationOutcome" Style="width: 145px;">
+                <option value="auto">Auto (Realistic)</option>
+                <option value="success">Force Success</option>
+                <option value="failure">Force Failure</option>
+            </SelectField>
+            <Button Size="ButtonSize.Small"
+                    Appearance="ButtonAppearance.Subtle"
+                    Icon="@FluentIcons.ArrowSync"
+                    Text="Reset"
+                    OnClick="ResetCurrentTest" />
+        </div>
+    </div>
+
+    <div class="ps-tw-scenario-bar" role="region" aria-label="Quick state presets">
+        <span class="ps-tw-scenario-label">States (9/9):</span>
+        <button type="button" class="ps-tw-pill @(IsScenarioActive("dcn-ready") ? "active" : "")" @onclick="@(() => ApplyScenarioAsync("dcn-ready"))">1. DCN Ready</button>
+        <button type="button" class="ps-tw-pill @(IsScenarioActive("dcn-success") ? "active" : "")" @onclick="@(() => ApplyScenarioAsync("dcn-success"))">2. DCN Success</button>
+        <button type="button" class="ps-tw-pill @(IsScenarioActive("dcn-fail") ? "active" : "")" @onclick="@(() => ApplyScenarioAsync("dcn-fail"))">3. DCN Failed</button>
+        <button type="button" class="ps-tw-pill @(IsScenarioActive("dcn-prod") ? "active" : "")" @onclick="@(() => ApplyScenarioAsync("dcn-prod"))">4. DCN Prod Confirm</button>
+        <button type="button" class="ps-tw-pill @(IsScenarioActive("uin-form") ? "active" : "")" @onclick="@(() => ApplyScenarioAsync("uin-form"))">5. UIN Form</button>
+        <button type="button" class="ps-tw-pill @(IsScenarioActive("uin-success") ? "active" : "")" @onclick="@(() => ApplyScenarioAsync("uin-success"))">6. UIN Success</button>
+        <button type="button" class="ps-tw-pill @(IsScenarioActive("uin-fail") ? "active" : "")" @onclick="@(() => ApplyScenarioAsync("uin-fail"))">7. UIN Failed</button>
+        <button type="button" class="ps-tw-pill @(IsScenarioActive("uin-prod") ? "active" : "")" @onclick="@(() => ApplyScenarioAsync("uin-prod"))">8. UIN Prod Confirm</button>
+        <button type="button" class="ps-tw-pill @(IsScenarioActive("runner-unavailable") ? "active" : "")" @onclick="@(() => ApplyScenarioAsync("runner-unavailable"))">9. Runner Unavailable</button>
+    </div>
+
+    @if (IsSelectedRunnerUnavailable)
+    {
+        <div class="ps-doc-body">
+            <div class="ps-tw-unavailable-wrap">
+                <div class="ps-card ps-tw-unavailable-card">
+                    <div class="ps-home-empty-icon" style="color: var(--ps-danger); border-color: var(--ps-danger);">
+                        <Icon Value="@FluentIcons.Server" />
+                    </div>
+                    <Badge Text="Runner Unavailable" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                    <h2 style="margin: 10px 0 6px; font-size: 19px;">Cannot reach @ActiveRunnerDisplayName</h2>
+                    <p class="ps-muted" style="margin: 0 0 16px; font-size: 13px; line-height: 1.55;">
+                        @UnavailableReason
+                    </p>
+
+                    <div class="ps-card" style="text-align: left; background: var(--ps-surface-subtle); margin-bottom: 16px; padding: 12px 14px;">
+                        <div class="ps-kv-list">
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Selected Runner</span>
+                                <strong>@ActiveRunnerDisplayName</strong>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Target Endpoint</span>
+                                <span class="ps-mono" style="font-size: 11.5px;">@(string.IsNullOrWhiteSpace(ActiveRunnerEndpoint) ? "Not configured" : ActiveRunnerEndpoint)</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Last Heartbeat</span>
+                                <span>@ActiveRunnerHeartbeat</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Diagnostic Code</span>
+                                <span class="ps-mono" style="color: var(--ps-danger);">ERR_RUNNER_UNREACHABLE (503)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ps-row-gap" style="justify-content: center;">
+                        <Button Text="Switch to Staging Runner"
+                                Icon="@FluentIcons.Server"
+                                Appearance="ButtonAppearance.Primary"
+                                OnClick="SwitchToHealthyRunner" />
+                        <Button Text="Retry / Resume Runner"
+                                Icon="@FluentIcons.ArrowSync"
+                                Appearance="ButtonAppearance.Outline"
+                                OnClick="RetryOrResumeRunner" />
+                        @if (SelectedRunnerModel is not null)
+                        {
+                            <Button Text="Open Runner Details"
+                                    Appearance="ButtonAppearance.Subtle"
+                                    OnClick="OpenSelectedRunnerDetails" />
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else if (_mode == "Test DCN")
+    {
+        <div class="ps-doc-split">
+            <div class="ps-tw-pane ps-tw-left">
+                <div class="ps-card" style="margin-bottom: 14px;">
+                    <div class="ps-card-title">
+                        <span>Connector &amp; Operation</span>
+                        @if (IsProductionRunner)
+                        {
+                            <Badge Text="Production Safeguard On" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        }
+                        else
+                        {
+                            <Badge Text="Staging Sandbox" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        }
+                    </div>
+
+                    <div class="ps-form-grid" style="margin-bottom: 12px;">
+                        <div class="ps-form-field">
+                            <Label Text="Data Connector (.dcn)" />
+                            <SelectField TValue="string" Value="@_selectedDcnAssetId" ValueChanged="OnDcnAssetChanged" Style="width: 100%;">
+                                @foreach (var asset in DcnAssets)
+                                {
+                                    <option value="@asset.Id">@asset.FileName (@(asset.IsDraft ? $"Draft {asset.VersionBadge}" : asset.Version))</option>
+                                }
+                            </SelectField>
+                        </div>
+                        <div class="ps-form-field">
+                            <Label Text="Operation" />
+                            <SelectField TValue="string" Value="@_selectedOperationId" ValueChanged="OnOperationChanged" Style="width: 100%;">
+                                @foreach (var op in CurrentDcnOperations)
+                                {
+                                    <option value="@op.Id">@op.Method · @op.Id</option>
+                                }
+                            </SelectField>
+                        </div>
+                    </div>
+
+                    <div class="ps-tw-endpoint-strip">
+                        <span class="ps-method-pill @GetMethodClass(CurrentOperation.Method)">@CurrentOperation.Method</span>
+                        <span class="ps-mono" style="font-size: 12px; font-weight: 600; word-break: break-all;">@ResolvedEndpointUrl</span>
+                    </div>
+
+                    <div class="ps-muted" style="font-size: 11.5px; margin-top: 8px;">
+                        Auth: <span class="ps-mono">@CurrentOperation.AuthMode</span> · Timeout: <span class="ps-mono">@CurrentOperation.TimeoutMs ms</span> · Target Entity: <strong>@CurrentOperation.TargetEntity</strong>
+                    </div>
+                </div>
+
+                <div class="ps-card" style="margin-bottom: 14px;">
+                    <div class="ps-card-title">
+                        <span>Input Parameters &amp; Payload</span>
+                        <span class="ps-muted" style="font-size: 11px; font-weight: 400;">Use <span class="ps-mono">ERR-502</span> or empty ID to trigger live failure</span>
+                    </div>
+
+                    @if (CurrentOperation.Id == "GetSupplierById")
+                    {
+                        <div class="ps-form-grid" style="margin-bottom: 10px;">
+                            <div class="ps-form-field">
+                                <Label Text="supplierId (Path)" Required="LabelRequiredState.Required" />
+                                <TextField @bind-Value="_dcnSupplierId" Placeholder="SUP-1042" BindValueEvent="BindValueEvent.OnInput" />
+                            </div>
+                            <div class="ps-form-field">
+                                <Label Text="includeCompliance (Query)" />
+                                <SelectField @bind-Value="_dcnIncludeCompliance">
+                                    <option value="true">true</option>
+                                    <option value="false">false</option>
+                                </SelectField>
+                            </div>
+                        </div>
+                    }
+                    else if (CurrentOperation.Id == "CreateSupplier")
+                    {
+                        <div class="ps-form-field" style="margin-bottom: 10px;">
+                            <Label Text="Request Body (application/json)" Required="LabelRequiredState.Required" />
+                            <textarea class="ps-xml-editor"
+                                      style="min-height: 130px; border: 1px solid var(--ps-border); border-radius: 6px;"
+                                      spellcheck="false"
+                                      @bind="_dcnRequestBody"></textarea>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="ps-form-grid" style="margin-bottom: 10px;">
+                            <div class="ps-form-field">
+                                <Label Text="@@skuCode (SQL Param)" Required="LabelRequiredState.Required" />
+                                <TextField @bind-Value="_dcnSkuCode" Placeholder="HW-WS-4090" BindValueEvent="BindValueEvent.OnInput" />
+                            </div>
+                            <div class="ps-form-field">
+                                <Label Text="@@quantity (SQL Param)" />
+                                <NumericField @bind-Value="_dcnQuantity" Min="1" Step="1" />
+                            </div>
+                        </div>
+                    }
+
+                    <div class="ps-form-field" style="margin-bottom: 14px;">
+                        <Label Text="Correlation / Trace Header (X-Puya-Correlation-Id)" />
+                        <TextField @bind-Value="_dcnCorrelationId" Style="width: 100%;" />
+                    </div>
+
+                    @if (IsProductionRunner)
+                    {
+                        <div style="margin-bottom: 12px;">
+                            <MessageBar Intent="MessageBarIntent.Warning" Title="Production Runner Selected">
+                                Executing against <strong>@ActiveRunnerDisplayName</strong> requires explicit confirmation before dispatch.
+                            </MessageBar>
+                        </div>
+                    }
+
+                    <div class="ps-row-between">
+                        <Button Size="ButtonSize.Small"
+                                Appearance="ButtonAppearance.Subtle"
+                                Text="Open in Connector Designer"
+                                OnClick="OpenSelectedDcnInDesigner" />
+                        <Button Appearance="ButtonAppearance.Primary"
+                                Icon="@(IsProductionRunner ? FluentIcons.ShieldLock : FluentIcons.Play)"
+                                Text="@(IsProductionRunner ? "Execute on Production..." : "Execute Test Request")"
+                                OnClick="ExecuteDcnTestAsync" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="ps-tw-pane ps-tw-right">
+                @if (_dcnState == DcnTestState.Ready)
+                {
+                    <div class="ps-card" style="height: 100%; box-sizing: border-box;">
+                        <div class="ps-card-title">
+                            <span>Execution Readiness</span>
+                            <Badge Text="Ready to Execute" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                        </div>
+                        <p class="ps-muted" style="font-size: 13px; margin: 0 0 16px; line-height: 1.5;">
+                            Configure parameters on the left and run the test through <strong>@ActiveRunnerDisplayName</strong>. Studio signs the delegated test request and returns both raw upstream payloads and mapped entity fields.
+                        </p>
+
+                        <div class="ps-kv-list" style="margin-bottom: 16px;">
+                            <div class="ps-kv-row">
+                                <span class="ps-row-gap"><Icon Value="@FluentIcons.CheckmarkCircle" /><span>Runner Connectivity</span></span>
+                                <Badge Text="Reachable" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-row-gap"><Icon Value="@FluentIcons.CheckmarkCircle" /><span>Delegated Signing Trust</span></span>
+                                <Badge Text="Verified" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-row-gap"><Icon Value="@FluentIcons.CheckmarkCircle" /><span>Draft Schema Validation</span></span>
+                                <Badge Text="Valid" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-row-gap"><Icon Value="@FluentIcons.ShieldLock" /><span>Environment Guard</span></span>
+                                <Badge Text="@(IsProductionRunner ? "Confirmation Required" : "Sandbox Allowed")"
+                                       Color="@(IsProductionRunner ? BadgeColor.Warning : BadgeColor.Subtle)"
+                                       Appearance="BadgeAppearance.Tint"
+                                       Size="BadgeSize.ExtraSmall" />
+                            </div>
+                        </div>
+
+                        <div class="ps-card" style="background: var(--ps-surface-subtle); padding: 12px 14px;">
+                            <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">Expected Output Entity (@CurrentOperation.TargetEntity)</div>
+                            <div class="ps-mono ps-muted" style="font-size: 11.5px; line-height: 1.55;">
+                                $.id → SupplierId (string)<br />
+                                $.legalName → LegalName (string)<br />
+                                $.riskScore → RiskScore (decimal)<br />
+                                $.tier → ComplianceTier (enum)
+                            </div>
+                        </div>
+                    </div>
+                }
+                else if (_dcnState == DcnTestState.Success)
+                {
+                    <div class="ps-card" style="margin-bottom: 14px;">
+                        <div class="ps-row-between" style="margin-bottom: 12px; flex-wrap: wrap;">
+                            <div class="ps-row-gap">
+                                <Badge Text="@_dcnStatusText" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                                <span class="ps-mono ps-muted" style="font-size: 12px;">@_dcnDurationMs ms · @_dcnPayloadBytes B</span>
+                                <Badge Text="@ActiveRunnerDisplayName" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            </div>
+                            <span class="ps-mono ps-muted" style="font-size: 11px;">Trace: @_dcnLastTraceId</span>
+                        </div>
+
+                        <TabList @bind-SelectedIndex="_dcnResponseTab">
+                            <Tab Text="Mapped Entity" />
+                            <Tab Text="Raw JSON" />
+                            <Tab Text="Headers" />
+                            <Tab Text="Execution Trace" />
+                        </TabList>
+
+                        <div style="margin-top: 12px;">
+                            @if (_dcnResponseTab == 0)
+                            {
+                                <div class="ps-kv-list">
+                                    @foreach (var field in _dcnMappedFields)
+                                    {
+                                        <div class="ps-kv-row">
+                                            <div>
+                                                <strong>@field.TargetField</strong>
+                                                <span class="ps-mono ps-muted" style="font-size: 11px; margin-left: 6px;">@field.SourcePath</span>
+                                            </div>
+                                            <span class="ps-mono" style="font-weight: 600;">@field.Value</span>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else if (_dcnResponseTab == 1)
+                            {
+                                <pre class="ps-tw-code">@_dcnRawResponse</pre>
+                            }
+                            else if (_dcnResponseTab == 2)
+                            {
+                                <pre class="ps-tw-code">@_dcnResponseHeaders</pre>
+                            }
+                            else
+                            {
+                                <div class="ps-kv-list">
+                                    @foreach (var step in _dcnTraceSteps)
+                                    {
+                                        <div class="ps-kv-row">
+                                            <span>@step.Step</span>
+                                            <span class="ps-mono ps-muted">@step.Duration</span>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="ps-card">
+                        <div class="ps-row-between" style="margin-bottom: 12px; flex-wrap: wrap;">
+                            <div class="ps-row-gap">
+                                <Badge Text="@_dcnStatusText" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                                <span class="ps-mono ps-muted" style="font-size: 12px;">@_dcnDurationMs ms · @_dcnErrorCode</span>
+                            </div>
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Outline"
+                                    Icon="@FluentIcons.ArrowSync"
+                                    Text="Retry Request"
+                                    OnClick="ExecuteDcnTestAsync" />
+                        </div>
+
+                        <div style="margin-bottom: 12px;">
+                            <MessageBar Intent="MessageBarIntent.Error" Title="@_dcnErrorTitle">
+                                @_dcnErrorMessage
+                            </MessageBar>
+                        </div>
+
+                        <div class="ps-card" style="background: var(--ps-surface-subtle); margin-bottom: 12px; padding: 10px 12px;">
+                            <div style="font-size: 12px; font-weight: 600; margin-bottom: 4px;">Suggested Remediation</div>
+                            <div class="ps-muted" style="font-size: 12px; line-height: 1.45;">@_dcnRemediation</div>
+                        </div>
+
+                        <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">Upstream Error Payload</div>
+                        <pre class="ps-tw-code">@_dcnRawResponse</pre>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="ps-doc-split">
+            <div class="ps-tw-pane ps-tw-left">
+                <div class="ps-card" style="margin-bottom: 14px;">
+                    <div class="ps-card-title">
+                        <span>UIN Form Target &amp; Context</span>
+                        @if (IsProductionRunner)
+                        {
+                            <Badge Text="Production Safeguard On" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        }
+                        else
+                        {
+                            <Badge Text="Runner Preview" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        }
+                    </div>
+
+                    <div class="ps-form-grid" style="margin-bottom: 10px;">
+                        <div class="ps-form-field">
+                            <Label Text="User Interface (.uin)" />
+                            <SelectField TValue="string" Value="@_selectedUinAssetId" ValueChanged="OnUinAssetChanged" Style="width: 100%;">
+                                @foreach (var asset in UinAssets)
+                                {
+                                    <option value="@asset.Id">@asset.FileName (@(asset.IsDraft ? $"Draft {asset.VersionBadge}" : asset.Version))</option>
+                                }
+                            </SelectField>
+                        </div>
+                        <div class="ps-form-field">
+                            <Label Text="Simulated Caller Role" />
+                            <SelectField @bind-Value="_uinCallerRole" Style="width: 100%;">
+                                <option value="procurement.buyers">procurement.buyers (Allowed)</option>
+                                <option value="studio.architects">studio.architects (Full)</option>
+                                <option value="finance.auditors">finance.auditors (Read-Only · Denies Submit)</option>
+                            </SelectField>
+                        </div>
+                    </div>
+
+                    <div class="ps-muted" style="font-size: 11.5px;">
+                        Schema: <span class="ps-mono">http://schemas.puya.studio/ui/2025/04</span> · Bound Flow: <span class="ps-mono">OrderFulfillment.bpmn</span>
+                    </div>
+                </div>
+
+                <div class="ps-card">
+                    <div class="ps-row-between" style="margin-bottom: 12px;">
+                        <div>
+                            <h3 style="margin: 0; font-size: 16px;">@(SelectedUinAsset?.Name == "SupplierDetails" ? "Supplier Profile" : "Purchase Request")</h3>
+                            <div class="ps-muted" style="font-size: 12px;">Interactive Runner Form · Live DataBag binding</div>
+                        </div>
+                        <Badge Text="@(_uinState == UinTestState.Interactive ? "Interactive" : _uinState == UinTestState.Success ? "Submitted" : "Submission Failed")"
+                               Color="@(_uinState == UinTestState.Success ? BadgeColor.Success : _uinState == UinTestState.Failed ? BadgeColor.Danger : BadgeColor.Informative)"
+                               Appearance="BadgeAppearance.Tint"
+                               Size="BadgeSize.Small" />
+                    </div>
+
+                    <div class="ps-form-grid">
+                        <div class="ps-form-field">
+                            <Label Text="Request Title" Required="LabelRequiredState.Required" />
+                            <TextField @bind-Value="_uinTitle" Placeholder="Q4 Hardware Refresh" BindValueEvent="BindValueEvent.OnInput" />
+                        </div>
+                        <div class="ps-form-field">
+                            <Label Text="Department" />
+                            <SelectField @bind-Value="_uinDepartment">
+                                <option value="Engineering">Engineering</option>
+                                <option value="Operations">Operations</option>
+                                <option value="Finance">Finance</option>
+                                <option value="Facilities">Facilities</option>
+                            </SelectField>
+                        </div>
+                        <div class="ps-form-field">
+                            <Label Text="Preferred Supplier (SupplierApi.dcn)" />
+                            <SelectField @bind-Value="_uinSupplier">
+                                <option value="SUP-1042">Nordic Hardware GmbH (Tier 1)</option>
+                                <option value="SUP-2088">Pacific Components Ltd (Tier 1)</option>
+                                <option value="SUP-3110">Apex Industrial Supply (Tier 2)</option>
+                            </SelectField>
+                        </div>
+                        <div class="ps-form-field">
+                            <Label Text="Estimated Total (USD)" Required="LabelRequiredState.Required" />
+                            <NumericField @bind-Value="_uinTotal" Min="0" Step="100" />
+                        </div>
+                    </div>
+
+                    @if (_uinTotal > 25000)
+                    {
+                        <div style="margin-bottom: 12px;">
+                            <MessageBar Intent="MessageBarIntent.Warning" Title="Gateway Routing Preview">
+                                Total exceeds $25,000 → <span class="ps-mono">Gateway_Budget</span> will route to <strong>VP Finance Approval</strong>.
+                            </MessageBar>
+                        </div>
+                    }
+
+                    <div class="ps-form-field" style="margin-bottom: 12px;">
+                        <Label Text="Business Justification" />
+                        <TextField @bind-Value="_uinJustification" Rows="2" />
+                    </div>
+
+                    <div style="margin-bottom: 14px;">
+                        <Checkbox @bind-Value="_uinExpedite" Label="Request expedited air freight (+$450)" />
+                    </div>
+
+                    <div class="ps-row-between">
+                        <Button Size="ButtonSize.Small"
+                                Appearance="ButtonAppearance.Subtle"
+                                Text="Open in UIN Editor"
+                                OnClick="OpenSelectedUinInEditor" />
+                        <div class="ps-row-gap">
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Outline"
+                                    Text="Save Draft Action"
+                                    OnClick="@(() => SubmitUinTestAsync("SaveDraft"))" />
+                            <Button Appearance="ButtonAppearance.Primary"
+                                    Icon="@(IsProductionRunner ? FluentIcons.ShieldLock : FluentIcons.Play)"
+                                    Text="@(IsProductionRunner ? "Submit on Production..." : "Submit Form (CompleteTask)")"
+                                    OnClick="@(() => SubmitUinTestAsync("CompleteTask"))" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="ps-tw-pane ps-tw-right">
+                @if (_uinState == UinTestState.Interactive)
+                {
+                    <div class="ps-card" style="height: 100%; box-sizing: border-box;">
+                        <div class="ps-card-title">
+                            <span>Live DataBag Preview</span>
+                            <Badge Text="Interactive Form" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                        </div>
+                        <p class="ps-muted" style="font-size: 12.5px; margin: 0 0 12px; line-height: 1.5;">
+                            Fill out the form on the left and submit to test UIN validation, policy checks, and downstream BPMN task transition on <strong>@ActiveRunnerDisplayName</strong>.
+                        </p>
+                        <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">Current DataBag Snapshot</div>
+                        <pre class="ps-tw-code">@BuildCurrentUinDataBagJson()</pre>
+
+                        <div class="ps-kv-list" style="margin-top: 14px;">
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Policy Check Preview</span>
+                                <Badge Text="@(_uinCallerRole == "finance.auditors" ? "Deny (Read-Only)" : "Allow Submit")"
+                                       Color="@(_uinCallerRole == "finance.auditors" ? BadgeColor.Danger : BadgeColor.Success)"
+                                       Appearance="BadgeAppearance.Tint"
+                                       Size="BadgeSize.ExtraSmall" />
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Projected Next Node</span>
+                                <span class="ps-mono">@(_uinTotal > 25000 ? "Task_VPApproval" : "Task_ReserveStock")</span>
+                            </div>
+                        </div>
+                    </div>
+                }
+                else if (_uinState == UinTestState.Success)
+                {
+                    <div class="ps-card">
+                        <div class="ps-row-between" style="margin-bottom: 12px; flex-wrap: wrap;">
+                            <div class="ps-row-gap">
+                                <Badge Text="Submission Succeeded" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                                <span class="ps-mono ps-muted" style="font-size: 12px;">Action: @_uinLastAction · @_uinDurationMs ms</span>
+                            </div>
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Outline"
+                                    Text="Run Another Test"
+                                    OnClick="ResetCurrentTest" />
+                        </div>
+
+                        <div style="margin-bottom: 14px;">
+                            <MessageBar Intent="MessageBarIntent.Success" Title="@($"Task completed on {ActiveRunnerDisplayName}")">
+                                Form <strong>@(SelectedUinAsset?.FileName ?? "PurchaseRequest.uin")</strong> passed schema &amp; policy validation and transitioned to <span class="ps-mono">@_uinNextNode</span>.
+                            </MessageBar>
+                        </div>
+
+                        <div class="ps-kv-list" style="margin-bottom: 14px;">
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Task / Submission ID</span>
+                                <span class="ps-mono">@_uinSubmissionId</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Policy Evaluation</span>
+                                <Badge Text="Passed · Procurement Buyers Runtime" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Next BPMN Element</span>
+                                <span class="ps-mono" style="font-weight: 600;">@_uinNextNode</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Total Committed</span>
+                                <span class="ps-mono" style="font-weight: 600;">$@((_uinTotal + (_uinExpedite ? 450m : 0m)).ToString("N0"))</span>
+                            </div>
+                        </div>
+
+                        <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">Committed Output DataBag</div>
+                        <pre class="ps-tw-code">@_uinResultJson</pre>
+                    </div>
+                }
+                else
+                {
+                    <div class="ps-card">
+                        <div class="ps-row-between" style="margin-bottom: 12px; flex-wrap: wrap;">
+                            <div class="ps-row-gap">
+                                <Badge Text="@_uinFailureBadge" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                                <span class="ps-mono ps-muted" style="font-size: 12px;">@_uinFailureCode · @_uinDurationMs ms</span>
+                            </div>
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Outline"
+                                    Text="Fix &amp; Resubmit"
+                                    OnClick="ResetCurrentTest" />
+                        </div>
+
+                        <div style="margin-bottom: 12px;">
+                            <MessageBar Intent="MessageBarIntent.Error" Title="@_uinFailureTitle">
+                                @_uinFailureMessage
+                            </MessageBar>
+                        </div>
+
+                        @if (_uinValidationErrors.Count > 0)
+                        {
+                            <div class="ps-card" style="background: var(--ps-surface-subtle); margin-bottom: 12px; padding: 10px 12px;">
+                                <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">Validation &amp; Runtime Diagnostics</div>
+                                @foreach (var err in _uinValidationErrors)
+                                {
+                                    <div class="ps-kv-row">
+                                        <span class="ps-mono" style="color: var(--ps-danger); font-weight: 600;">@err.Field</span>
+                                        <span style="font-size: 12px;">@err.Message</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">Rejected DataBag Snapshot</div>
+                        <pre class="ps-tw-code">@_uinResultJson</pre>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private const string SimulatedOfflineRunnerId = "runner-sim-offline";
+
+    private enum DcnTestState { Ready, Success, Failed }
+    private enum UinTestState { Interactive, Success, Failed }
+
+    private sealed record DcnOperationSpec(string Id, string Method, string Path, string BaseUrl, string AuthMode, int TimeoutMs, string TargetEntity);
+    private sealed record MappedFieldRow(string TargetField, string SourcePath, string Value);
+    private sealed record TraceStepRow(string Step, string Duration);
+    private sealed record UinErrorRow(string Field, string Message);
+
+    [Parameter] public CommandManager CommandManager { get; set; } = default!;
+    [Parameter] public string InitialMode { get; set; } = "dcn";
+    [Parameter] public string? InitialAssetId { get; set; }
+
+    private static readonly string[] _modes = ["Test DCN", "Test UIN"];
+    private string _mode = "Test DCN";
+    private bool _initialized;
+
+    private string _selectedRunnerId = "runner-stage-01";
+    private string _simulationOutcome = "auto";
+    private string _activeScenario = "dcn-ready";
+
+    // DCN State
+    private string _selectedDcnAssetId = "dcn-supplier-api";
+    private string _selectedOperationId = "GetSupplierById";
+    private string _dcnSupplierId = "SUP-1042";
+    private string _dcnIncludeCompliance = "true";
+    private string _dcnSkuCode = "HW-WS-4090";
+    private decimal _dcnQuantity = 4;
+    private string _dcnCorrelationId = "corr-puya-94a1c";
+    private string _dcnRequestBody = """
+{
+  "legalName": "Nordic Hardware GmbH",
+  "taxId": "DE-298412004",
+  "taxRegion": "EU-DE",
+  "contactEmail": "orders@nordichardware.de"
+}
+""";
+    private DcnTestState _dcnState = DcnTestState.Ready;
+    private int _dcnResponseTab;
+    private string _dcnStatusText = "200 OK";
+    private int _dcnDurationMs = 84;
+    private int _dcnPayloadBytes = 412;
+    private string _dcnLastTraceId = string.Empty;
+    private string _dcnRawResponse = string.Empty;
+    private string _dcnResponseHeaders = string.Empty;
+    private string _dcnErrorCode = string.Empty;
+    private string _dcnErrorTitle = string.Empty;
+    private string _dcnErrorMessage = string.Empty;
+    private string _dcnRemediation = string.Empty;
+    private List<MappedFieldRow> _dcnMappedFields = [];
+    private List<TraceStepRow> _dcnTraceSteps = [];
+
+    // UIN State
+    private string _selectedUinAssetId = "uin-purchase-request";
+    private string _uinCallerRole = "procurement.buyers";
+    private string _uinTitle = "Q4 Edge Workstation Refresh";
+    private string _uinDepartment = "Engineering";
+    private string _uinSupplier = "SUP-1042";
+    private decimal _uinTotal = 28500m;
+    private string _uinJustification = "Replacement developer workstations for runner cluster verification.";
+    private bool _uinExpedite;
+    private UinTestState _uinState = UinTestState.Interactive;
+    private string _uinLastAction = "CompleteTask";
+    private int _uinDurationMs = 62;
+    private string _uinSubmissionId = string.Empty;
+    private string _uinNextNode = "Task_VPApproval";
+    private string _uinResultJson = string.Empty;
+    private string _uinFailureBadge = "422 Validation Error";
+    private string _uinFailureCode = "UIN_VALIDATION_FAILED";
+    private string _uinFailureTitle = string.Empty;
+    private string _uinFailureMessage = string.Empty;
+    private List<UinErrorRow> _uinValidationErrors = [];
+
+    public string Title => _mode == "Test UIN" ? "Test Workbench · UIN" : "Test Workbench · DCN";
+    public IconDefinition Icon => FluentIcons.Play;
+    public List<DocumentToolbarItem> Items { get; } = [];
+    public bool HasChanges => false;
+
+    private IEnumerable<StudioAsset> DcnAssets => StudioState.Assets.Where(a => a.Kind == AssetKind.Dcn);
+    private IEnumerable<StudioAsset> UinAssets => StudioState.Assets.Where(a => a.Kind == AssetKind.Uin);
+    private StudioAsset? SelectedDcnAsset => StudioState.GetAsset(_selectedDcnAssetId) ?? DcnAssets.FirstOrDefault();
+    private StudioAsset? SelectedUinAsset => StudioState.GetAsset(_selectedUinAssetId) ?? UinAssets.FirstOrDefault();
+    private RunnerNodeModel? SelectedRunnerModel => _selectedRunnerId == SimulatedOfflineRunnerId ? null : StudioState.GetRunner(_selectedRunnerId);
+
+    private bool IsSelectedRunnerUnavailable =>
+        _selectedRunnerId == SimulatedOfflineRunnerId ||
+        SelectedRunnerModel is null ||
+        SelectedRunnerModel.Status == RunnerStatus.Offline ||
+        string.IsNullOrWhiteSpace(SelectedRunnerModel.PrimaryEndpoint);
+
+    private bool IsProductionRunner =>
+        SelectedRunnerModel is not null &&
+        SelectedRunnerModel.Environment.Contains("Production", StringComparison.OrdinalIgnoreCase);
+
+    private string ActiveRunnerDisplayName =>
+        _selectedRunnerId == SimulatedOfflineRunnerId
+            ? "EU-Edge Runner"
+            : SelectedRunnerModel?.Name ?? "Unknown Runner";
+
+    private string ActiveRunnerEndpoint =>
+        _selectedRunnerId == SimulatedOfflineRunnerId
+            ? "https://eu-edge-runner.puya.internal"
+            : SelectedRunnerModel?.PrimaryEndpoint ?? string.Empty;
+
+    private string ActiveRunnerHeartbeat =>
+        _selectedRunnerId == SimulatedOfflineRunnerId
+            ? "14 mins ago (missed 28 heartbeats)"
+            : SelectedRunnerModel?.LastHeartbeat ?? "Unknown";
+
+    private string UnavailableReason
+    {
+        get
+        {
+            if (_selectedRunnerId == SimulatedOfflineRunnerId)
+                return "The runner host did not respond to the delegated health probe within 5,000ms. Verify the runner process is running and reachable from Studio.";
+            if (SelectedRunnerModel is null)
+                return "No execution runner is currently selected or registered.";
+            if (SelectedRunnerModel.Status == RunnerStatus.Offline)
+                return $"'{SelectedRunnerModel.Name}' is currently paused/offline. Resume the runner or switch to a healthy runner pool to continue testing.";
+            return $"'{SelectedRunnerModel.Name}' has no Primary Endpoint configured. Configure an HTTPS endpoint (or HTTP loopback) in Runner Details.";
+        }
+    }
+
+    private string RunnerBadgeText => IsSelectedRunnerUnavailable
+        ? "Unavailable"
+        : IsProductionRunner ? "Production" : "Ready";
+
+    private BadgeColor RunnerBadgeColor => IsSelectedRunnerUnavailable
+        ? BadgeColor.Danger
+        : IsProductionRunner ? BadgeColor.Warning : BadgeColor.Success;
+
+    private IReadOnlyList<DcnOperationSpec> CurrentDcnOperations =>
+        SelectedDcnAsset?.Id == "dcn-erp-inventory"
+            ? [new DcnOperationSpec("ReserveStock", "EXEC", "dbo.usp_ReservePurchaseStock", "sql-erp-01.corp.internal:1433", "Integrated / Pool", 8000, "StockReservationResult")]
+            : [
+                new DcnOperationSpec("GetSupplierById", "GET", "/v1/suppliers/{supplierId}", "https://api.suppliers.puya.internal", "OAuth2ClientCredentials", 5000, "SupplierProfile"),
+                new DcnOperationSpec("CreateSupplier", "POST", "/v1/suppliers", "https://api.suppliers.puya.internal", "OAuth2ClientCredentials", 8000, "SupplierCreatedResponse")
+              ];
+
+    private DcnOperationSpec CurrentOperation =>
+        CurrentDcnOperations.FirstOrDefault(o => o.Id == _selectedOperationId) ?? CurrentDcnOperations[0];
+
+    private string ResolvedEndpointUrl
+    {
+        get
+        {
+            var op = CurrentOperation;
+            if (op.Id == "GetSupplierById")
+            {
+                var id = string.IsNullOrWhiteSpace(_dcnSupplierId) ? "{supplierId}" : _dcnSupplierId.Trim();
+                return $"{op.BaseUrl}/v1/suppliers/{id}?includeCompliance={_dcnIncludeCompliance}";
+            }
+            return $"{op.BaseUrl}{op.Path}";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        StudioState.StateChanged += HandleStateChanged;
+        var defaultStaging = StudioState.Runners.FirstOrDefault(r => !r.Environment.Contains("Production", StringComparison.OrdinalIgnoreCase) && r.Status != RunnerStatus.Offline)
+            ?? StudioState.Runners.FirstOrDefault();
+        if (defaultStaging is not null)
+            _selectedRunnerId = defaultStaging.Id;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!_initialized)
+        {
+            _initialized = true;
+            _mode = string.Equals(InitialMode, "uin", StringComparison.OrdinalIgnoreCase) ? "Test UIN" : "Test DCN";
+            if (!string.IsNullOrWhiteSpace(InitialAssetId))
+            {
+                var asset = StudioState.GetAsset(InitialAssetId);
+                if (asset?.Kind == AssetKind.Dcn)
+                {
+                    _selectedDcnAssetId = asset.Id;
+                    _selectedOperationId = CurrentDcnOperations[0].Id;
+                    _mode = "Test DCN";
+                }
+                else if (asset?.Kind == AssetKind.Uin)
+                {
+                    _selectedUinAssetId = asset.Id;
+                    _mode = "Test UIN";
+                }
+            }
+            _activeScenario = _mode == "Test UIN" ? "uin-form" : "dcn-ready";
+        }
+    }
+
+    public void OnActivated()
+    {
+        StudioState.SetActiveAsset(null);
+        StudioState.SelectInspector(StudioState.ProjectProperties, "Test Workbench", ActiveRunnerDisplayName, CommandManager);
+    }
+
+    public void OnDeactivated() { }
+
+    private void OnModeChanged(string value)
+    {
+        _mode = value;
+        _activeScenario = _mode == "Test UIN" ? "uin-form" : "dcn-ready";
+    }
+
+    private void OnRunnerChanged(string? runnerId)
+    {
+        if (string.IsNullOrWhiteSpace(runnerId)) return;
+        _selectedRunnerId = runnerId;
+        if (IsSelectedRunnerUnavailable)
+            _activeScenario = "runner-unavailable";
+    }
+
+    private void OnDcnAssetChanged(string? assetId)
+    {
+        if (string.IsNullOrWhiteSpace(assetId)) return;
+        _selectedDcnAssetId = assetId;
+        _selectedOperationId = CurrentDcnOperations[0].Id;
+        _dcnState = DcnTestState.Ready;
+        _activeScenario = "dcn-ready";
+    }
+
+    private void OnUinAssetChanged(string? assetId)
+    {
+        if (string.IsNullOrWhiteSpace(assetId)) return;
+        _selectedUinAssetId = assetId;
+        _uinState = UinTestState.Interactive;
+        _activeScenario = "uin-form";
+    }
+
+    private void OnOperationChanged(string? opId)
+    {
+        if (string.IsNullOrWhiteSpace(opId)) return;
+        _selectedOperationId = opId;
+        _dcnState = DcnTestState.Ready;
+        _activeScenario = "dcn-ready";
+    }
+
+    private void ResetCurrentTest()
+    {
+        _simulationOutcome = "auto";
+        if (_mode == "Test DCN")
+        {
+            _dcnState = DcnTestState.Ready;
+            _activeScenario = "dcn-ready";
+        }
+        else
+        {
+            _uinState = UinTestState.Interactive;
+            _activeScenario = "uin-form";
+        }
+    }
+
+    private bool IsScenarioActive(string key) => string.Equals(_activeScenario, key, StringComparison.Ordinal);
+
+    private async Task ApplyScenarioAsync(string scenario)
+    {
+        _activeScenario = scenario;
+        var stagingRunner = StudioState.Runners.FirstOrDefault(r => !r.Environment.Contains("Production", StringComparison.OrdinalIgnoreCase) && r.Status != RunnerStatus.Offline)
+            ?? StudioState.Runners.FirstOrDefault();
+        var prodRunner = StudioState.Runners.FirstOrDefault(r => r.Environment.Contains("Production", StringComparison.OrdinalIgnoreCase) && r.Status != RunnerStatus.Offline)
+            ?? StudioState.Runners.FirstOrDefault();
+
+        switch (scenario)
+        {
+            case "dcn-ready":
+                _mode = "Test DCN";
+                if (stagingRunner is not null) _selectedRunnerId = stagingRunner.Id;
+                _simulationOutcome = "auto";
+                _dcnSupplierId = "SUP-1042";
+                _dcnState = DcnTestState.Ready;
+                break;
+
+            case "dcn-success":
+                _mode = "Test DCN";
+                if (stagingRunner is not null) _selectedRunnerId = stagingRunner.Id;
+                _simulationOutcome = "success";
+                _dcnSupplierId = "SUP-1042";
+                RunDcnExecutionCore(forceSuccess: true);
+                break;
+
+            case "dcn-fail":
+                _mode = "Test DCN";
+                if (stagingRunner is not null) _selectedRunnerId = stagingRunner.Id;
+                _simulationOutcome = "failure";
+                _dcnSupplierId = "ERR-502";
+                RunDcnExecutionCore(forceFailure: true);
+                break;
+
+            case "dcn-prod":
+                _mode = "Test DCN";
+                if (prodRunner is not null) _selectedRunnerId = prodRunner.Id;
+                _simulationOutcome = "auto";
+                _dcnSupplierId = "SUP-1042";
+                _dcnState = DcnTestState.Ready;
+                StateHasChanged();
+                await ExecuteDcnTestAsync();
+                break;
+
+            case "uin-form":
+                _mode = "Test UIN";
+                if (stagingRunner is not null) _selectedRunnerId = stagingRunner.Id;
+                _simulationOutcome = "auto";
+                _uinCallerRole = "procurement.buyers";
+                _uinTitle = "Q4 Edge Workstation Refresh";
+                _uinTotal = 28500m;
+                _uinState = UinTestState.Interactive;
+                break;
+
+            case "uin-success":
+                _mode = "Test UIN";
+                if (stagingRunner is not null) _selectedRunnerId = stagingRunner.Id;
+                _simulationOutcome = "success";
+                _uinCallerRole = "procurement.buyers";
+                _uinTitle = "Q4 Edge Workstation Refresh";
+                _uinTotal = 28500m;
+                RunUinSubmissionCore("CompleteTask", forceSuccess: true);
+                break;
+
+            case "uin-fail":
+                _mode = "Test UIN";
+                if (stagingRunner is not null) _selectedRunnerId = stagingRunner.Id;
+                _simulationOutcome = "failure";
+                _uinTitle = string.Empty;
+                _uinTotal = 0m;
+                RunUinSubmissionCore("CompleteTask", forceFailure: true);
+                break;
+
+            case "uin-prod":
+                _mode = "Test UIN";
+                if (prodRunner is not null) _selectedRunnerId = prodRunner.Id;
+                _simulationOutcome = "auto";
+                _uinCallerRole = "procurement.buyers";
+                _uinTitle = "Q4 Edge Workstation Refresh";
+                _uinTotal = 28500m;
+                _uinState = UinTestState.Interactive;
+                StateHasChanged();
+                await SubmitUinTestAsync("CompleteTask");
+                break;
+
+            case "runner-unavailable":
+                _selectedRunnerId = SimulatedOfflineRunnerId;
+                break;
+        }
+    }
+
+    private async Task ExecuteDcnTestAsync()
+    {
+        if (IsSelectedRunnerUnavailable) return;
+
+        if (IsProductionRunner)
+        {
+            var parameters = new Dictionary<string, object?>
+            {
+                ["TargetKind"] = "DCN",
+                ["RunnerName"] = ActiveRunnerDisplayName,
+                ["RunnerEnvironment"] = SelectedRunnerModel?.Environment ?? "Production",
+                ["RunnerEndpoint"] = ActiveRunnerEndpoint,
+                ["AssetName"] = SelectedDcnAsset?.FileName ?? "SupplierApi.dcn",
+                ["OperationSummary"] = $"{CurrentOperation.Method} {CurrentOperation.Path}",
+                ["PayloadPreview"] = CurrentOperation.Id == "GetSupplierById" ? $"supplierId={_dcnSupplierId}" : CurrentOperation.Id
+            };
+            var confirmed = await DialogService.ShowAsync<ProductionTestConfirmationDialog>("Confirm Production DCN Execution", parameters);
+            if (confirmed is not true)
+            {
+                StudioState.AddConsoleLog("TestWorkbench", "INFO", $"Cancelled Production DCN test for {SelectedDcnAsset?.FileName}.");
+                ToastService.ShowInfo("Execution Cancelled", "Production DCN test was cancelled before dispatch.");
+                return;
+            }
+        }
+
+        RunDcnExecutionCore();
+    }
+
+    private void RunDcnExecutionCore(bool forceSuccess = false, bool forceFailure = false)
+    {
+        var shouldFail = forceFailure || (!forceSuccess && (
+            _simulationOutcome == "failure" ||
+            (CurrentOperation.Id == "GetSupplierById" && (string.IsNullOrWhiteSpace(_dcnSupplierId) || _dcnSupplierId.Contains("ERR", StringComparison.OrdinalIgnoreCase) || _dcnSupplierId.Contains("404", StringComparison.OrdinalIgnoreCase))) ||
+            (CurrentOperation.Id == "ReserveStock" && string.IsNullOrWhiteSpace(_dcnSkuCode))));
+
+        _dcnLastTraceId = $"tr-{Guid.NewGuid().ToString("N")[..10]}";
+
+        if (shouldFail)
+        {
+            _dcnState = DcnTestState.Failed;
+            _activeScenario = "dcn-fail";
+            _dcnDurationMs = 5012;
+            var missingParam = CurrentOperation.Id == "GetSupplierById" && string.IsNullOrWhiteSpace(_dcnSupplierId);
+            _dcnStatusText = missingParam ? "400 Bad Request" : "502 Bad Gateway";
+            _dcnErrorCode = missingParam ? "DCN_REQUIRED_PARAM_MISSING" : "DCN_UPSTREAM_TIMEOUT";
+            _dcnErrorTitle = missingParam ? "Missing required path parameter 'supplierId'" : "Upstream connector timed out after 5000ms";
+            _dcnErrorMessage = missingParam
+                ? "Parameter 'supplierId' is marked Required='true' in SupplierApi.dcn and cannot be empty."
+                : $"Runner '{ActiveRunnerDisplayName}' could not receive a timely response from {CurrentOperation.BaseUrl}.";
+            _dcnRemediation = missingParam
+                ? "Provide a valid supplierId (e.g. SUP-1042) and retry the request."
+                : "Verify OAuth2 token broker credentials, increase TimeoutMs in SupplierApi.dcn, or retry with a known valid ID (e.g. SUP-1042).";
+            _dcnRawResponse = $$"""
+{
+  "error": "{{_dcnErrorCode}}",
+  "status": {{(missingParam ? 400 : 502)}},
+  "traceId": "{{_dcnLastTraceId}}",
+  "runner": "{{ActiveRunnerDisplayName}}",
+  "message": "{{_dcnErrorTitle}}"
+}
+""";
+            StudioState.AddConsoleLog("TestWorkbench", "ERROR", $"DCN test failed ({_dcnStatusText} · {_dcnErrorCode}) on {ActiveRunnerDisplayName}.");
+            ToastService.ShowWarning("DCN Test Failed", $"{_dcnStatusText} — {_dcnErrorCode}");
+            return;
+        }
+
+        _dcnState = DcnTestState.Success;
+        _activeScenario = "dcn-success";
+        _dcnDurationMs = CurrentOperation.Id == "ReserveStock" ? 41 : 84;
+        _dcnStatusText = CurrentOperation.Method == "POST" ? "201 Created" : "200 OK";
+        var idValue = string.IsNullOrWhiteSpace(_dcnSupplierId) ? "SUP-1042" : _dcnSupplierId.Trim();
+
+        if (CurrentOperation.Id == "ReserveStock")
+        {
+            _dcnRawResponse = $$"""
+{
+  "reservationId": "RES-88412",
+  "skuCode": "{{_dcnSkuCode}}",
+  "quantityReserved": {{_dcnQuantity}},
+  "warehouse": "WH-WEST-02",
+  "status": "Reserved"
+}
+""";
+            _dcnMappedFields =
+            [
+                new MappedFieldRow("ReservationId", "$.reservationId", "RES-88412"),
+                new MappedFieldRow("SkuCode", "$.skuCode", _dcnSkuCode),
+                new MappedFieldRow("QuantityReserved", "$.quantityReserved", _dcnQuantity.ToString(CultureInfo.InvariantCulture)),
+                new MappedFieldRow("Warehouse", "$.warehouse", "WH-WEST-02")
+            ];
+        }
+        else
+        {
+            _dcnRawResponse = $$"""
+{
+  "id": "{{idValue}}",
+  "legalName": "Nordic Hardware GmbH",
+  "taxId": "DE-298412004",
+  "riskScore": 0.14,
+  "tier": "Tier-1-Approved",
+  "contractVersion": "2.4.0",
+  "includeCompliance": {{_dcnIncludeCompliance}}
+}
+""";
+            _dcnMappedFields =
+            [
+                new MappedFieldRow("SupplierId", "$.id", idValue),
+                new MappedFieldRow("LegalName", "$.legalName", "Nordic Hardware GmbH"),
+                new MappedFieldRow("RiskScore", "$.riskScore", "0.14"),
+                new MappedFieldRow("ComplianceTier", "$.tier", "Tier-1-Approved")
+            ];
+        }
+
+        _dcnPayloadBytes = System.Text.Encoding.UTF8.GetByteCount(_dcnRawResponse);
+        _dcnResponseHeaders = $"""
+HTTP/2 {_dcnStatusText}
+content-type: application/json; charset=utf-8
+x-puya-runner: {ActiveRunnerDisplayName}
+x-puya-trace-id: {_dcnLastTraceId}
+x-puya-correlation-id: {_dcnCorrelationId}
+cache-control: private, max-age=300
+""";
+        _dcnTraceSteps =
+        [
+            new TraceStepRow("1. Studio signed delegated test token", "4 ms"),
+            new TraceStepRow($"2. Runner '{ActiveRunnerDisplayName}' acquired OAuth2 credential", "18 ms"),
+            new TraceStepRow($"3. Upstream {CurrentOperation.Method} {CurrentOperation.Path}", $"{_dcnDurationMs - 26} ms"),
+            new TraceStepRow($"4. JSONPath schema mapper → {CurrentOperation.TargetEntity}", "4 ms")
+        ];
+
+        StudioState.AddConsoleLog("TestWorkbench", "INFO", $"DCN {CurrentOperation.Method} {CurrentOperation.Path} succeeded ({_dcnStatusText}, {_dcnDurationMs}ms) on {ActiveRunnerDisplayName}.");
+        ToastService.ShowSuccess(_dcnStatusText, $"{SelectedDcnAsset?.FileName} executed cleanly on {ActiveRunnerDisplayName}.");
+    }
+
+    private async Task SubmitUinTestAsync(string actionName)
+    {
+        if (IsSelectedRunnerUnavailable) return;
+
+        if (IsProductionRunner)
+        {
+            var parameters = new Dictionary<string, object?>
+            {
+                ["TargetKind"] = "UIN",
+                ["RunnerName"] = ActiveRunnerDisplayName,
+                ["RunnerEnvironment"] = SelectedRunnerModel?.Environment ?? "Production",
+                ["RunnerEndpoint"] = ActiveRunnerEndpoint,
+                ["AssetName"] = SelectedUinAsset?.FileName ?? "PurchaseRequest.uin",
+                ["OperationSummary"] = $"Action: {actionName} · Role: {_uinCallerRole}",
+                ["PayloadPreview"] = $"{_uinTitle} (${_uinTotal:N0})"
+            };
+            var confirmed = await DialogService.ShowAsync<ProductionTestConfirmationDialog>("Confirm Production UIN Submission", parameters);
+            if (confirmed is not true)
+            {
+                StudioState.AddConsoleLog("TestWorkbench", "INFO", $"Cancelled Production UIN submission for {SelectedUinAsset?.FileName}.");
+                ToastService.ShowInfo("Submission Cancelled", "Production UIN submission was cancelled.");
+                return;
+            }
+        }
+
+        RunUinSubmissionCore(actionName);
+    }
+
+    private void RunUinSubmissionCore(string actionName, bool forceSuccess = false, bool forceFailure = false)
+    {
+        _uinLastAction = actionName;
+        _uinValidationErrors.Clear();
+
+        if (!forceSuccess)
+        {
+            if (_uinCallerRole == "finance.auditors")
+                _uinValidationErrors.Add(new UinErrorRow("Policy", "Role 'finance.auditors' only has Read-Only permissions in policies.xml."));
+
+            if (string.IsNullOrWhiteSpace(_uinTitle))
+                _uinValidationErrors.Add(new UinErrorRow("RequestTitle", "Request Title is required by PurchaseRequest.uin schema."));
+
+            if (_uinTotal <= 0)
+                _uinValidationErrors.Add(new UinErrorRow("EstimatedTotal", "Estimated Total must be greater than $0."));
+
+            if ((forceFailure || _simulationOutcome == "failure") && _uinValidationErrors.Count == 0)
+                _uinValidationErrors.Add(new UinErrorRow("SupplierApi.dcn", "Bound lookup validation failed: upstream supplier verification returned 422."));
+        }
+
+        _uinResultJson = BuildCurrentUinDataBagJson();
+
+        if (_uinValidationErrors.Count > 0)
+        {
+            _uinState = UinTestState.Failed;
+            _activeScenario = "uin-fail";
+            _uinDurationMs = 39;
+            var isPolicyDenied = _uinCallerRole == "finance.auditors";
+            _uinFailureBadge = isPolicyDenied ? "403 Policy Denied" : "422 Validation Failed";
+            _uinFailureCode = isPolicyDenied ? "UIN_POLICY_DENIED" : "UIN_VALIDATION_FAILED";
+            _uinFailureTitle = isPolicyDenied ? "Access policy blocked form submission" : "Form submission rejected by runtime validator";
+            _uinFailureMessage = $"{_uinValidationErrors.Count} issue(s) prevented '{actionName}' on {ActiveRunnerDisplayName}.";
+            StudioState.AddConsoleLog("TestWorkbench", "ERROR", $"UIN submission failed ({_uinFailureBadge}) for {SelectedUinAsset?.FileName}.");
+            ToastService.ShowWarning(_uinFailureBadge, _uinFailureMessage);
+            return;
+        }
+
+        _uinState = UinTestState.Success;
+        _activeScenario = "uin-success";
+        _uinDurationMs = 64;
+        _uinSubmissionId = $"sub-{Guid.NewGuid().ToString("N")[..8]}";
+        _uinNextNode = actionName == "SaveDraft"
+            ? "Task_ReviewPO (Draft Saved)"
+            : (_uinTotal > 25000 ? "Task_VPApproval (VP Finance)" : "Task_ReserveStock (ERP Inventory)");
+
+        StudioState.AddConsoleLog("TestWorkbench", "INFO", $"UIN '{SelectedUinAsset?.FileName}' {actionName} succeeded on {ActiveRunnerDisplayName} → {_uinNextNode}.");
+        ToastService.ShowSuccess("Form Submitted", $"Transitioned to {_uinNextNode}.");
+    }
+
+    private string BuildCurrentUinDataBagJson()
+    {
+        var totalWithFreight = _uinTotal + (_uinExpedite ? 450m : 0m);
+        return $$"""
+{
+  "RequestTitle": "{{_uinTitle.Replace("\"", "\\\"")}}",
+  "Department": "{{_uinDepartment}}",
+  "SupplierCode": "{{_uinSupplier}}",
+  "EstimatedTotal": {{_uinTotal.ToString(CultureInfo.InvariantCulture)}},
+  "ExpediteShipping": {{(_uinExpedite ? "true" : "false")}},
+  "EffectiveTotal": {{totalWithFreight.ToString(CultureInfo.InvariantCulture)}},
+  "CallerRole": "{{_uinCallerRole}}"
+}
+""";
+    }
+
+    private void SwitchToHealthyRunner()
+    {
+        var healthy = StudioState.Runners.FirstOrDefault(r => !r.Environment.Contains("Production", StringComparison.OrdinalIgnoreCase) && r.Status != RunnerStatus.Offline && !string.IsNullOrWhiteSpace(r.PrimaryEndpoint))
+            ?? StudioState.Runners.FirstOrDefault(r => r.Status != RunnerStatus.Offline && !string.IsNullOrWhiteSpace(r.PrimaryEndpoint));
+
+        if (healthy is not null)
+        {
+            _selectedRunnerId = healthy.Id;
+            _activeScenario = _mode == "Test UIN" ? "uin-form" : "dcn-ready";
+            ToastService.ShowSuccess("Runner Switched", $"Switched target runner to '{healthy.Name}'.");
+        }
+        else
+        {
+            ToastService.ShowWarning("No Healthy Runners", "All registered runners are currently offline.");
+        }
+    }
+
+    private void RetryOrResumeRunner()
+    {
+        if (SelectedRunnerModel is not null)
+        {
+            if (SelectedRunnerModel.Status == RunnerStatus.Offline)
+                StudioState.ToggleRunnerStatus(SelectedRunnerModel.Id);
+            if (string.IsNullOrWhiteSpace(SelectedRunnerModel.PrimaryEndpoint))
+                StudioState.UpdateRunnerEndpoint(SelectedRunnerModel.Id, $"https://{SelectedRunnerModel.Id}.puya.internal");
+            _activeScenario = _mode == "Test UIN" ? "uin-form" : "dcn-ready";
+            ToastService.ShowSuccess("Runner Restored", $"'{SelectedRunnerModel.Name}' is now online and reachable.");
+            return;
+        }
+
+        SwitchToHealthyRunner();
+    }
+
+    private void OpenSelectedRunnerDetails()
+    {
+        if (SelectedRunnerModel is not null)
+        {
+            StudioState.SelectRunner(SelectedRunnerModel.Id);
+        }
+    }
+
+    private void OpenSelectedDcnInDesigner()
+    {
+        if (SelectedDcnAsset is { } asset)
+        {
+            MdiService.OpenDocument<DcnDesignerDocument>(
+                id: $"asset-{asset.Id}",
+                parameters: new Dictionary<string, object?> { ["AssetId"] = asset.Id });
+        }
+    }
+
+    private void OpenSelectedUinInEditor()
+    {
+        if (SelectedUinAsset is { } asset)
+        {
+            MdiService.OpenDocument<UinEditorDocument>(
+                id: $"asset-{asset.Id}",
+                parameters: new Dictionary<string, object?> { ["AssetId"] = asset.Id });
+        }
+    }
+
+    private static string GetMethodClass(string method) => method.ToUpperInvariant() switch
+    {
+        "POST" => "ps-method-post",
+        "PUT" => "ps-method-put",
+        "DELETE" => "ps-method-delete",
+        _ => "ps-method-get"
+    };
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+    }
+}

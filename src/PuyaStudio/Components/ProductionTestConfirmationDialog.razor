@@ -1,0 +1,79 @@
+<div class="ps-dialog-form" style="min-width: 440px; max-width: 520px;">
+    <MessageBar Intent="MessageBarIntent.Warning"
+                Title="@(TargetKind == "UIN" ? "Production Form Submission Safeguard" : "Production Connector Execution Safeguard")">
+        You are about to execute a @(TargetKind == "UIN" ? "UIN form submission" : "Data Connector request") directly against a
+        <strong>Production</strong> runner. Live upstream systems, credentials, and audit trails may be affected.
+    </MessageBar>
+
+    <div class="ps-card" style="background: var(--ps-surface-subtle); padding: 12px 14px;">
+        <div class="ps-kv-list">
+            <div class="ps-kv-row">
+                <span class="ps-muted">Target Runner</span>
+                <span class="ps-row-gap" style="gap: 6px;">
+                    <strong>@RunnerName</strong>
+                    <Badge Text="@RunnerEnvironment" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                </span>
+            </div>
+            <div class="ps-kv-row">
+                <span class="ps-muted">Runner Endpoint</span>
+                <span class="ps-mono" style="font-size: 11.5px;">@(string.IsNullOrWhiteSpace(RunnerEndpoint) ? "Delegated internal route" : RunnerEndpoint)</span>
+            </div>
+            <div class="ps-kv-row">
+                <span class="ps-muted">Asset</span>
+                <span class="ps-mono" style="font-weight: 600;">@AssetName</span>
+            </div>
+            <div class="ps-kv-row">
+                <span class="ps-muted">@(TargetKind == "UIN" ? "Form Action" : "Operation")</span>
+                <span class="ps-mono" style="font-size: 11.5px;">@OperationSummary</span>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(PayloadPreview))
+            {
+                <div class="ps-kv-row">
+                    <span class="ps-muted">Scope / Input</span>
+                    <span class="ps-mono" style="font-size: 11.5px;">@PayloadPreview</span>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="ps-form-field">
+        <Checkbox @bind-Value="_acknowledged"
+                  Label="@(TargetKind == "UIN"
+                      ? "I confirm this UIN test submission may trigger live production connectors or audit records."
+                      : "I confirm this DCN test request will execute against live production endpoints and credentials.")" />
+    </div>
+
+    <div class="ps-form-field">
+        <Label Text="Type RUN to confirm Production execution" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_confirmText"
+                   Placeholder="Type RUN"
+                   BindValueEvent="BindValueEvent.OnInput"
+                   Style="width: 100%;" />
+    </div>
+
+    <div class="ps-dialog-actions">
+        <Button Text="Cancel" OnClick="@(() => Dialog?.Close(false))" />
+        <Button Text="@(TargetKind == "UIN" ? "Confirm & Submit on Production" : "Confirm & Execute on Production")"
+                Appearance="ButtonAppearance.Primary"
+                Icon="@FluentIcons.ShieldLock"
+                disabled="@(!CanConfirm)"
+                OnClick="@(() => Dialog?.Close(true))" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+
+    [Parameter] public string TargetKind { get; set; } = "DCN";
+    [Parameter] public string RunnerName { get; set; } = "Production Runner";
+    [Parameter] public string RunnerEnvironment { get; set; } = "Production";
+    [Parameter] public string RunnerEndpoint { get; set; } = "https://prod-runner.puya.internal";
+    [Parameter] public string AssetName { get; set; } = "SupplierApi.dcn";
+    [Parameter] public string OperationSummary { get; set; } = "GET /v1/suppliers/{supplierId}";
+    [Parameter] public string PayloadPreview { get; set; } = string.Empty;
+
+    private bool _acknowledged;
+    private string _confirmText = string.Empty;
+
+    private bool CanConfirm => _acknowledged && string.Equals(_confirmText.Trim(), "RUN", StringComparison.OrdinalIgnoreCase);
+}

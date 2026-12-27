@@ -1,0 +1,65 @@
+@inject StudioStateService StudioState
+
+<div class="ps-dialog-form">
+    <div class="ps-form-field">
+        <Label Text="Policy Name" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_policyName" Style="width: 100%;" Placeholder="e.g. Regional Approver Gate" />
+    </div>
+
+    <div class="ps-form-grid">
+        <div class="ps-form-field">
+            <Label Text="Target Role" Required="LabelRequiredState.Required" />
+            <TextField @bind-Value="_role" Style="width: 100%;" Placeholder="e.g. Regional Managers" />
+        </div>
+        <div class="ps-form-field">
+            <Label Text="Effect" />
+            <SelectField @bind-Value="_effect" Style="width: 100%;">
+                <option value="Allow">Allow</option>
+                <option value="Deny">Deny</option>
+            </SelectField>
+        </div>
+    </div>
+
+    <div class="ps-form-field">
+        <Label Text="Scope" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_scope" Style="width: 100%;" Placeholder="e.g. Flows &amp; Runtime Forms" />
+    </div>
+
+    <div class="ps-form-field">
+        <Label Text="Permissions" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_permissions" Style="width: 100%;" Placeholder="e.g. Execute Flows, Claim Tasks" />
+    </div>
+
+    <div class="ps-form-field">
+        <Label Text="Condition Expression (Optional)" />
+        <TextField @bind-Value="_condition" Style="width: 100%;" Placeholder="e.g. claim.region == data.Region" />
+    </div>
+
+    <div class="ps-dialog-actions">
+        <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
+        <Button Text="Add Policy"
+                Appearance="ButtonAppearance.Primary"
+                disabled="@(string.IsNullOrWhiteSpace(_policyName) || string.IsNullOrWhiteSpace(_role))"
+                OnClick="Save" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+
+    private string _policyName = "Regional Manager Approval";
+    private string _role = "Regional Managers";
+    private string _effect = "Allow";
+    private string _scope = "OrderFulfillment.bpmn";
+    private string _permissions = "Claim Task, Approve, View History";
+    private string _condition = "claim.region == data.CostCenterRegion";
+
+    private void Save()
+    {
+        if (string.IsNullOrWhiteSpace(_policyName) || string.IsNullOrWhiteSpace(_role))
+            return;
+
+        var policy = StudioState.AddAccessPolicy(_policyName, _role, _scope, _permissions, _effect, _condition);
+        Dialog?.Close(policy);
+    }
+}

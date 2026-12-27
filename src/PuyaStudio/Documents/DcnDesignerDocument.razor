@@ -4,6 +4,7 @@
 @using Bluent.UI.Diagrams.Elements.Abstractions
 @using Bluent.UI.Diagrams.Elements.Diagram
 @inject StudioStateService StudioState
+@inject IMdiService MdiService
 @inject IToastService ToastService
 
 <div class="ps-doc-root">
@@ -21,6 +22,9 @@
                 <ToolbarButton Icon="@FluentIcons.Play"
                                Text="Test Request"
                                OnClick="RunTestRequest" />
+                <ToolbarButton Icon="@FluentIcons.WindowConsole"
+                               Text="Test Workbench"
+                               OnClick="OpenInTestWorkbench" />
                 @if (_mode == "Designer")
                 {
                     <ToolbarButton Icon="@FluentIcons.ArrowFit"
@@ -120,7 +124,10 @@
                     <div class="ps-card">
                         <div class="ps-card-title">
                             <span>Live Endpoint Test Sandbox</span>
-                            <Badge Text="@_testStatus" Color="@(_testRan ? BadgeColor.Success : BadgeColor.Subtle)" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            <div class="ps-row-gap" style="gap: 6px;">
+                                <Badge Text="@_testStatus" Color="@(_testRan ? BadgeColor.Success : BadgeColor.Subtle)" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" Text="Full Workbench" OnClick="OpenInTestWorkbench" />
+                            </div>
                         </div>
                         <div class="ps-row-gap" style="margin-bottom: 10px;">
                             <span class="ps-method-pill ps-method-get">GET</span>
@@ -198,7 +205,7 @@
     private string _testStatus = "Idle";
     private string _testResponseJson = """
 {
-  "hint": "Click 'Send' or 'Test Request' to simulate GET /v1/suppliers/SUP-1042"
+  "hint": "Click 'Send' or open 'Test Workbench' for full runner/production/error simulation"
 }
 """;
 
@@ -233,6 +240,17 @@
 
     public void OnActivated() => StudioState.SetActiveAsset(_asset?.Id);
     public void OnDeactivated() { }
+
+    private void OpenInTestWorkbench()
+    {
+        MdiService.OpenDocument<TestWorkbenchDocument>(
+            id: "sys-test-workbench-dcn",
+            parameters: new Dictionary<string, object?>
+            {
+                ["InitialMode"] = "dcn",
+                ["InitialAssetId"] = _asset?.Id
+            });
+    }
 
     private void SeedPipeline()
     {
@@ -319,6 +337,7 @@
     }
 
     private void HandleCommandManagerChanged(object? sender, EventArgs args) => _ = InvokeAsync(StateHasChanged);
+
     private void SaveCurrent()
     {
         if (_mode == "XML")
@@ -353,6 +372,7 @@
     }
 
     private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
     public void Dispose()
     {
         StudioState.StateChanged -= HandleStateChanged;

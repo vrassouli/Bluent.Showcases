@@ -1,0 +1,68 @@
+@inject StudioStateService StudioState
+
+<div class="ps-dialog-form">
+    <div class="ps-form-field">
+        <Label Text="Email Address" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_email" Style="width: 100%;" Placeholder="colleague@company.com" />
+    </div>
+
+    <div class="ps-form-field">
+        <Label Text="Project Role" />
+        <SelectField @bind-Value="_roleValue" Style="width: 100%;">
+            <option value="Editor">Editor — Edit assets, save drafts, publish changes</option>
+            <option value="Viewer">Viewer — Read-only access to flows, forms, and connectors</option>
+            <option value="Owner">Owner — Full control including contributors &amp; policies</option>
+        </SelectField>
+    </div>
+
+    <div class="ps-card" style="padding: 10px 12px; background: var(--ps-surface-subtle);">
+        <div style="font-size: 12px; font-weight: 600; margin-bottom: 4px;">Invitation Lifecycle</div>
+        <div class="ps-muted" style="font-size: 12px; line-height: 1.45;">
+            An invitation link valid for 7 days will be sent for <strong>@StudioState.ProjectProperties.ProjectName</strong>.
+            The recipient must sign in or create an account with the invited email address.
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <MessageBar Intent="MessageBarIntent.Error" Title="Invalid Email">@_error</MessageBar>
+    }
+
+    <div class="ps-dialog-actions">
+        <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
+        <Button Text="Send Invitation"
+                Appearance="ButtonAppearance.Primary"
+                Icon="@FluentIcons.Mail"
+                disabled="@string.IsNullOrWhiteSpace(_email)"
+                OnClick="SendInvite" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+
+    private string _email = string.Empty;
+    private string _roleValue = "Editor";
+    private string? _error;
+
+    private void SendInvite()
+    {
+        _error = null;
+        var trimmed = _email.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) || !trimmed.Contains('@') || !trimmed.Contains('.'))
+        {
+            _error = "Enter a valid email address.";
+            return;
+        }
+
+        if (StudioState.Contributors.Any(c => string.Equals(c.Email, trimmed, StringComparison.OrdinalIgnoreCase)))
+        {
+            _error = "This user is already a contributor on this project.";
+            return;
+        }
+
+        var role = Enum.TryParse<ContributorRole>(_roleValue, out var parsed) ? parsed : ContributorRole.Editor;
+        var invitation = StudioState.InviteContributor(trimmed, role);
+        Dialog?.Close(invitation);
+    }
+}

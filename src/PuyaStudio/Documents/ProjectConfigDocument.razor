@@ -1,81 +1,426 @@
 @implements IMdiDocument
+@implements IDisposable
 @inject StudioStateService StudioState
+@inject IDialogService DialogService
+@inject IToastService ToastService
 
 <div class="ps-doc-root">
     <div class="ps-doc-header">
         <div class="ps-doc-header-left">
-            <Icon Value="@FluentIcons.Settings" />
+            <Icon Value="@Icon" />
             <div>
                 <h2 class="ps-doc-title">Project Configuration</h2>
-                <div class="ps-doc-subtitle">@StudioState.ProjectProperties.ProjectName · Discovery, Access Policies &amp; Properties</div>
+                <div class="ps-doc-subtitle">@StudioState.ProjectProperties.ProjectName · Properties, Discovery, Access Policies &amp; Contributors</div>
             </div>
         </div>
         <TabList @bind-SelectedIndex="_sectionIndex">
             <Tab Text="Project Properties" />
-            <Tab Text="Discovery Catalog" />
-            <Tab Text="Access Policies" />
+            <Tab Text="@($"Discovery Catalog ({StudioState.DiscoveryCatalog.Count})")" />
+            <Tab Text="@($"Access Policies ({StudioState.AccessPolicies.Count})")" />
+            <Tab Text="@($"Contributors ({StudioState.Contributors.Count})")" />
         </TabList>
     </div>
 
     <div class="ps-doc-body">
         @if (_sectionIndex == 0)
         {
-            <div class="ps-card" style="max-width: 680px;">
-                <div class="ps-card-title">
-                    <span>Project Properties</span>
-                    <Badge Text="Bluent PropertyEditor" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+            <div class="ps-detail-grid">
+                <div class="ps-card">
+                    <div class="ps-card-title">
+                        <span>Project Properties</span>
+                        <Badge Text="Bluent PropertyEditor" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                    </div>
+                    <PropertyEditor Object="@StudioState.ProjectProperties"
+                                    Categorize="true"
+                                    LabelWidth="180"
+                                    CommandManager="@CommandManager"
+                                    PropertyUpdated="OnPropertyUpdated" />
                 </div>
-                <PropertyEditor Object="@StudioState.ProjectProperties"
-                                Categorize="true"
-                                LabelWidth="180"
-                                CommandManager="@CommandManager"
-                                PropertyUpdated="OnPropertyUpdated" />
+
+                <div style="display: flex; flex-direction: column; gap: 14px;">
+                    <div class="ps-card">
+                        <div class="ps-card-title">
+                            <span>Workspace Summary</span>
+                            <Badge Text="@StudioState.ProjectProperties.ReleaseChannel" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        </div>
+                        <div class="ps-kv-list">
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Project Slug</span>
+                                <span class="ps-mono">@StudioState.ProjectProperties.Slug</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Default Runner Pool</span>
+                                <span>@StudioState.ProjectProperties.DefaultRunnerPool</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Total Assets</span>
+                                <span>@StudioState.Assets.Count (@StudioState.PendingCount pending drafts)</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Contributors</span>
+                                <span>@StudioState.Contributors.Count members · @StudioState.Invitations.Count(i => i.Status == InvitationStatus.Pending) pending invite(s)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ps-card">
+                        <div class="ps-card-title">
+                            <span>Project Lifecycle &amp; Governance</span>
+                        </div>
+                        <p class="ps-muted" style="font-size: 12.5px; margin: 0 0 12px; line-height: 1.45;">
+                            Export a portable manifest snapshot of project metadata, access policies, and discovery entries, or publish all pending draft assets to the default runner pool.
+                        </p>
+                        <div class="ps-row-gap">
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Outline"
+                                    Icon="@FluentIcons.ArrowDownload"
+                                    Text="Export Manifest"
+                                    OnClick="ExportManifest" />
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Primary"
+                                    Icon="@FluentIcons.CloudArrowUp"
+                                    Text="Publish All Drafts"
+                                    disabled="@(StudioState.PendingCount == 0)"
+                                    OnClick="PublishAllDrafts" />
+                        </div>
+                    </div>
+                </div>
             </div>
         }
         else if (_sectionIndex == 1)
         {
+            @if (StudioState.DiscoveryCatalog.Count == 0 || _previewDiscoveryEmpty)
+            {
+                <div class="ps-home-empty" style="min-height: 360px;">
+                    <div class="ps-home-empty-card">
+                        <div class="ps-home-empty-icon" aria-hidden="true">
+                            <Icon Value="@FluentIcons.Globe" />
+                        </div>
+                        <h2 class="ps-home-empty-title">Discovery Catalog is empty</h2>
+                        <p class="ps-home-empty-desc">
+                            Register external APIs, SQL data sources, or published runner programs so flows and forms in @StudioState.ProjectProperties.ProjectName can discover them cleanly.
+                        </p>
+                        <div class="ps-row-gap" style="justify-content: center;">
+                            <Button Text="Register Entry"
+                                    Icon="@FluentIcons.Add"
+                                    Appearance="ButtonAppearance.Primary"
+                                    OnClick="OpenAddDiscoveryDialog" />
+                            @if (_previewDiscoveryEmpty && StudioState.DiscoveryCatalog.Count > 0)
+                            {
+                                <Button Text="Back to Catalog"
+                                        Appearance="ButtonAppearance.Subtle"
+                                        OnClick="@(() => _previewDiscoveryEmpty = false)" />
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="ps-home-controls">
+                    <div class="ps-row-gap">
+                        <TextField @bind-Value="_discoverySearch"
+                                   Placeholder="Search catalog services..."
+                                   BindValueEvent="BindValueEvent.OnInput"
+                                   Style="width: 240px;" />
+                        <SelectField @bind-Value="_discoveryCategory" Style="width: 185px;">
+                            <option value="all">All Categories</option>
+                            <option value="OpenAPI Integration">OpenAPI Integration</option>
+                            <option value="Data Source">Data Source</option>
+                            <option value="Messaging">Messaging</option>
+                            <option value="Published Program">Published Program</option>
+                        </SelectField>
+                    </div>
+                    <div class="ps-row-gap">
+                        <Button Size="ButtonSize.Small"
+                                Appearance="ButtonAppearance.Subtle"
+                                Text="Empty State"
+                                OnClick="@(() => _previewDiscoveryEmpty = true)" />
+                        <Button Size="ButtonSize.Small"
+                                Appearance="ButtonAppearance.Primary"
+                                Icon="@FluentIcons.Add"
+                                Text="Register Entry"
+                                OnClick="OpenAddDiscoveryDialog" />
+                    </div>
+                </div>
+
+                <div class="ps-card">
+                    <div class="ps-card-title">
+                        <span>Service &amp; Program Discovery Catalog</span>
+                        <span class="ps-muted" style="font-size: 11.5px; font-weight: 400;">@FilteredDiscovery.Count() visible</span>
+                    </div>
+                    @foreach (var entry in FilteredDiscovery)
+                    {
+                        var captured = entry;
+                        <div class="ps-diff-row">
+                            <div style="min-width: 0;">
+                                <div class="ps-row-gap" style="flex-wrap: wrap;">
+                                    <strong>@captured.DisplayName</strong>
+                                    <span class="ps-mono ps-muted" style="font-size: 11.5px;">@captured.ServiceKey</span>
+                                    <Badge Text="@captured.Category" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                    <Badge Text="@captured.Visibility" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                </div>
+                                <div class="ps-mono ps-muted" style="font-size: 11.5px; margin-top: 3px;">@captured.Endpoint · @captured.Protocol · @captured.Version</div>
+                                @if (!string.IsNullOrWhiteSpace(captured.Description))
+                                {
+                                    <div class="ps-muted" style="font-size: 12px; margin-top: 3px;">@captured.Description</div>
+                                }
+                            </div>
+                            <div class="ps-row-gap" style="flex-shrink: 0;">
+                                <Badge Text="@captured.Status"
+                                       Color="@(captured.Status == "Healthy" ? BadgeColor.Success : BadgeColor.Brand)"
+                                       Appearance="BadgeAppearance.Tint"
+                                       Size="BadgeSize.Small" />
+                                <Button Size="ButtonSize.Small"
+                                        Appearance="ButtonAppearance.Subtle"
+                                        Text="Ping"
+                                        OnClick="@(() => PingDiscoveryEntry(captured))" />
+                                <Button Size="ButtonSize.Small"
+                                        Appearance="ButtonAppearance.Subtle"
+                                        Icon="@FluentIcons.Delete"
+                                        Tooltip="Remove entry"
+                                        OnClick="@(() => RemoveDiscoveryEntry(captured))" />
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else if (_sectionIndex == 2)
+        {
+            <div class="ps-home-controls">
+                <div class="ps-row-gap">
+                    <TextField @bind-Value="_policySearch"
+                               Placeholder="Filter policies by role or scope..."
+                               BindValueEvent="BindValueEvent.OnInput"
+                               Style="width: 250px;" />
+                    <SelectField @bind-Value="_policySourceFilter" Style="width: 170px;">
+                        <option value="all">All Policies</option>
+                        <option value="override">Project Overrides</option>
+                        <option value="inherited">Inherited Only</option>
+                    </SelectField>
+                </div>
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Primary"
+                        Icon="@FluentIcons.Add"
+                        Text="Add Access Policy"
+                        OnClick="OpenAddPolicyDialog" />
+            </div>
+
             <div class="ps-card">
                 <div class="ps-card-title">
-                    <span>Service Discovery Catalog</span>
+                    <span>Role-Based Access Policies (policies.xml)</span>
+                    <span class="ps-muted" style="font-size: 11.5px; font-weight: 400;">Evaluated by Studio &amp; synced Runners</span>
                 </div>
-                @foreach (var entry in StudioState.DiscoveryCatalog)
+                @foreach (var rule in FilteredPolicies)
                 {
-                    <div class="ps-diff-row">
-                        <div>
-                            <div class="ps-row-gap">
-                                <strong>@entry.DisplayName</strong>
-                                <span class="ps-mono ps-muted" style="font-size: 11.5px;">@entry.ServiceKey</span>
+                    var captured = rule;
+                    <div class="ps-diff-row" style="@(captured.IsEnabled ? "" : "opacity: 0.6;")">
+                        <div style="min-width: 0;">
+                            <div class="ps-row-gap" style="flex-wrap: wrap;">
+                                <strong>@(string.IsNullOrWhiteSpace(captured.PolicyName) ? captured.Role : captured.PolicyName)</strong>
+                                <Badge Text="@captured.Effect"
+                                       Color="@(captured.Effect == "Deny" ? BadgeColor.Danger : BadgeColor.Success)"
+                                       Appearance="BadgeAppearance.Tint"
+                                       Size="BadgeSize.ExtraSmall" />
+                                <Badge Text="@(captured.Inherited ? "Inherited" : "Project Override")"
+                                       Color="@(captured.Inherited ? BadgeColor.Subtle : BadgeColor.Informative)"
+                                       Appearance="BadgeAppearance.Tint"
+                                       Size="BadgeSize.ExtraSmall" />
+                                @if (!captured.IsEnabled)
+                                {
+                                    <Badge Text="Disabled" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                }
                             </div>
-                            <div class="ps-mono ps-muted" style="font-size: 11.5px; margin-top: 3px;">@entry.Endpoint · @entry.Protocol</div>
+                            <div class="ps-muted" style="font-size: 12px; margin-top: 3px;">
+                                Role: <strong>@captured.Role</strong> · Scope: <span class="ps-mono">@captured.Scope</span> · @captured.Permissions
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(captured.ConditionExpression))
+                            {
+                                <div class="ps-mono ps-muted" style="font-size: 11.5px; margin-top: 3px;">when: @captured.ConditionExpression</div>
+                            }
                         </div>
-                        <Badge Text="@entry.Status"
-                               Color="@(entry.Status == "Healthy" ? BadgeColor.Success : BadgeColor.Brand)"
-                               Appearance="BadgeAppearance.Tint"
-                               Size="BadgeSize.Small" />
+                        <div class="ps-row-gap" style="flex-shrink: 0;">
+                            <Button Size="ButtonSize.Small"
+                                    Appearance="ButtonAppearance.Subtle"
+                                    Text="@(captured.IsEnabled ? "Disable" : "Enable")"
+                                    OnClick="@(() => TogglePolicy(captured))" />
+                            @if (!captured.Inherited)
+                            {
+                                <Button Size="ButtonSize.Small"
+                                        Appearance="ButtonAppearance.Subtle"
+                                        Icon="@FluentIcons.Delete"
+                                        Tooltip="Delete override policy"
+                                        OnClick="@(() => DeletePolicy(captured))" />
+                            }
+                        </div>
                     </div>
                 }
             </div>
         }
         else
         {
-            <div class="ps-card">
-                <div class="ps-card-title">
-                    <span>Role-Based Access Policies</span>
-                </div>
-                @foreach (var rule in StudioState.AccessPolicies)
-                {
-                    <div class="ps-diff-row">
-                        <div>
-                            <strong>@rule.Role</strong>
-                            <div class="ps-muted" style="font-size: 12px; margin-top: 2px;">Scope: @rule.Scope · @rule.Permissions</div>
+            @if ((StudioState.Contributors.Count == 0 && StudioState.Invitations.Count == 0) || _previewContributorsEmpty)
+            {
+                <div class="ps-home-empty" style="min-height: 360px;">
+                    <div class="ps-home-empty-card">
+                        <div class="ps-home-empty-icon" aria-hidden="true">
+                            <Icon Value="@FluentIcons.People" />
                         </div>
-                        <Badge Text="@(rule.Inherited ? "Inherited" : "Project Override")"
-                               Color="@(rule.Inherited ? BadgeColor.Subtle : BadgeColor.Informative)"
-                               Appearance="BadgeAppearance.Tint"
-                               Size="BadgeSize.Small" />
+                        <h2 class="ps-home-empty-title">No contributors invited yet</h2>
+                        <p class="ps-home-empty-desc">
+                            Collaborate on BPMN flows, UIN forms, and Data Connectors by inviting teammates to @StudioState.ProjectProperties.ProjectName with Owner, Editor, or Viewer roles.
+                        </p>
+                        <div class="ps-row-gap" style="justify-content: center;">
+                            <Button Text="Invite Contributor"
+                                    Icon="@FluentIcons.PersonAdd"
+                                    Appearance="ButtonAppearance.Primary"
+                                    OnClick="OpenInviteDialog" />
+                            @if (_previewContributorsEmpty && (StudioState.Contributors.Count > 0 || StudioState.Invitations.Count > 0))
+                            {
+                                <Button Text="Back to Contributors"
+                                        Appearance="ButtonAppearance.Subtle"
+                                        OnClick="@(() => _previewContributorsEmpty = false)" />
+                            }
+                        </div>
                     </div>
-                }
-            </div>
+                </div>
+            }
+            else
+            {
+                <div class="ps-home-controls">
+                    <div class="ps-row-gap">
+                        <TextField @bind-Value="_contributorSearch"
+                                   Placeholder="Search members or invitations..."
+                                   BindValueEvent="BindValueEvent.OnInput"
+                                   Style="width: 240px;" />
+                        <SelectField @bind-Value="_roleFilter" Style="width: 150px;">
+                            <option value="all">All Roles</option>
+                            <option value="Owner">Owner</option>
+                            <option value="Editor">Editor</option>
+                            <option value="Viewer">Viewer</option>
+                        </SelectField>
+                    </div>
+                    <div class="ps-row-gap">
+                        <Button Size="ButtonSize.Small"
+                                Appearance="ButtonAppearance.Outline"
+                                Icon="@FluentIcons.Mail"
+                                Text="Preview Invite Flow (9)"
+                                OnClick="@(() => StudioState.OpenInvitationFlow(InvitationFlowState.Landing))" />
+                        <Button Size="ButtonSize.Small"
+                                Appearance="ButtonAppearance.Subtle"
+                                Text="Empty State"
+                                OnClick="@(() => _previewContributorsEmpty = true)" />
+                        <Button Size="ButtonSize.Small"
+                                Appearance="ButtonAppearance.Primary"
+                                Icon="@FluentIcons.PersonAdd"
+                                Text="Invite Contributor"
+                                OnClick="OpenInviteDialog" />
+                    </div>
+                </div>
+
+                <div class="ps-projects-table-wrap" style="margin-bottom: 18px;">
+                    <table class="ps-projects-table">
+                        <thead>
+                            <tr>
+                                <th>Member</th>
+                                <th>Department</th>
+                                <th>Role</th>
+                                <th>Last Active</th>
+                                <th style="text-align: right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var member in FilteredContributors)
+                            {
+                                var captured = member;
+                                <tr>
+                                    <td>
+                                        <div class="ps-project-cell">
+                                            <Avatar Name="@captured.DisplayName" Size="AvatarSize.Size28" />
+                                            <div>
+                                                <div style="font-weight: 600;">@captured.DisplayName</div>
+                                                <div class="ps-muted" style="font-size: 11.5px;">@captured.Email</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>@captured.Department</td>
+                                    <td>
+                                        <SelectField Value="@captured.Role.ToString()"
+                                                     TValue="string" ValueChanged="@((string? val) => ChangeRole(captured, val))"
+                                                     Style="width: 120px;">
+                                            <option value="Owner">Owner</option>
+                                            <option value="Editor">Editor</option>
+                                            <option value="Viewer">Viewer</option>
+                                        </SelectField>
+                                    </td>
+                                    <td>
+                                        <div>@captured.LastActive</div>
+                                        <div class="ps-muted" style="font-size: 11px;">Joined @captured.JoinedAt</div>
+                                    </td>
+                                    <td style="text-align: right;">
+                                        <Button Size="ButtonSize.Small"
+                                                Appearance="ButtonAppearance.Subtle"
+                                                Text="Remove"
+                                                disabled="@(captured.Role == ContributorRole.Owner && StudioState.Contributors.Count(c => c.Role == ContributorRole.Owner) <= 1)"
+                                                OnClick="@(() => RemoveContributor(captured))" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="ps-card">
+                    <div class="ps-card-title">
+                        <span>Pending &amp; Recent Invitations (@StudioState.Invitations.Count)</span>
+                        <span class="ps-muted" style="font-size: 11.5px; font-weight: 400;">Invitations expire after 7 days</span>
+                    </div>
+                    @if (StudioState.Invitations.Count == 0)
+                    {
+                        <div class="ps-muted" style="font-size: 12.5px; padding: 8px 0;">No pending invitations.</div>
+                    }
+                    else
+                    {
+                        @foreach (var inv in StudioState.Invitations)
+                        {
+                            var captured = inv;
+                            <div class="ps-diff-row">
+                                <div>
+                                    <div class="ps-row-gap">
+                                        <strong>@captured.Email</strong>
+                                        <Badge Text="@captured.Role.ToString()" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                        <Badge Text="@captured.Status.ToString()"
+                                               Color="@GetInvitationColor(captured.Status)"
+                                               Appearance="BadgeAppearance.Tint"
+                                               Size="BadgeSize.ExtraSmall" />
+                                    </div>
+                                    <div class="ps-muted" style="font-size: 11.5px; margin-top: 3px;">
+                                        Invited by @captured.InvitedBy · @captured.SentAt · Expires: @captured.ExpiresIn
+                                    </div>
+                                </div>
+                                <div class="ps-row-gap">
+                                    <Button Size="ButtonSize.Small"
+                                            Appearance="ButtonAppearance.Outline"
+                                            Text="Preview Link"
+                                            OnClick="@(() => PreviewInvitationLink(captured))" />
+                                    <Button Size="ButtonSize.Small"
+                                            Appearance="ButtonAppearance.Subtle"
+                                            Text="Resend"
+                                            OnClick="@(() => ResendInvite(captured))" />
+                                    @if (captured.Status == InvitationStatus.Pending)
+                                    {
+                                        <Button Size="ButtonSize.Small"
+                                                Appearance="ButtonAppearance.Subtle"
+                                                Text="Revoke"
+                                                OnClick="@(() => RevokeInvite(captured))" />
+                                    }
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            }
         }
     </div>
 </div>
@@ -84,37 +429,248 @@
     [Parameter] public CommandManager CommandManager { get; set; } = default!;
     [Parameter] public string InitialSection { get; set; } = "properties";
 
-    private int _sectionIndex = 0;
+    private int _sectionIndex;
+    private bool _sectionInitialized;
+
+    private bool _previewDiscoveryEmpty;
+    private string _discoverySearch = string.Empty;
+    private string _discoveryCategory = "all";
+
+    private string _policySearch = string.Empty;
+    private string _policySourceFilter = "all";
+
+    private bool _previewContributorsEmpty;
+    private string _contributorSearch = string.Empty;
+    private string _roleFilter = "all";
 
     public string Title => _sectionIndex switch
     {
         1 => "Discovery Catalog",
         2 => "Access Policies",
+        3 => "Contributors",
         _ => "Project Properties"
     };
 
-    public IconDefinition Icon => FluentIcons.Settings;
+    public IconDefinition Icon => _sectionIndex switch
+    {
+        1 => FluentIcons.Globe,
+        2 => FluentIcons.ShieldLock,
+        3 => FluentIcons.People,
+        _ => FluentIcons.Settings
+    };
+
     public List<DocumentToolbarItem> Items { get; } = [];
     public bool HasChanges => CommandManager?.HasChanges == true;
 
+    private IEnumerable<DiscoveryCatalogEntry> FilteredDiscovery
+    {
+        get
+        {
+            var items = StudioState.DiscoveryCatalog.AsEnumerable();
+            if (_discoveryCategory != "all")
+                items = items.Where(x => string.Equals(x.Category, _discoveryCategory, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(_discoverySearch))
+            {
+                var q = _discoverySearch.Trim();
+                items = items.Where(x =>
+                    x.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    x.ServiceKey.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    x.Endpoint.Contains(q, StringComparison.OrdinalIgnoreCase));
+            }
+            return items;
+        }
+    }
+
+    private IEnumerable<AccessPolicyRule> FilteredPolicies
+    {
+        get
+        {
+            var items = StudioState.AccessPolicies.AsEnumerable();
+            if (_policySourceFilter == "override")
+                items = items.Where(x => !x.Inherited);
+            else if (_policySourceFilter == "inherited")
+                items = items.Where(x => x.Inherited);
+
+            if (!string.IsNullOrWhiteSpace(_policySearch))
+            {
+                var q = _policySearch.Trim();
+                items = items.Where(x =>
+                    x.PolicyName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    x.Role.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    x.Scope.Contains(q, StringComparison.OrdinalIgnoreCase));
+            }
+            return items;
+        }
+    }
+
+    private IEnumerable<ProjectContributorModel> FilteredContributors
+    {
+        get
+        {
+            var items = StudioState.Contributors.AsEnumerable();
+            if (_roleFilter != "all")
+                items = items.Where(x => x.Role.ToString().Equals(_roleFilter, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(_contributorSearch))
+            {
+                var q = _contributorSearch.Trim();
+                items = items.Where(x =>
+                    x.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    x.Email.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    x.Department.Contains(q, StringComparison.OrdinalIgnoreCase));
+            }
+            return items;
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        StudioState.StateChanged += HandleStateChanged;
+    }
+
     protected override void OnParametersSet()
     {
-        if (!string.IsNullOrWhiteSpace(InitialSection))
-            _sectionIndex = InitialSection switch { "discovery" => 1, "policies" => 2, _ => 0 };
+        if (!_sectionInitialized && !string.IsNullOrWhiteSpace(InitialSection))
+        {
+            _sectionIndex = InitialSection switch
+            {
+                "discovery" => 1,
+                "policies" => 2,
+                "contributors" => 3,
+                _ => 0
+            };
+            _sectionInitialized = true;
+        }
     }
 
     public void OnActivated()
     {
         StudioState.SetActiveAsset(null);
-        StudioState.SelectInspector(StudioState.ProjectProperties, "Project Properties", StudioState.ProjectProperties.Slug, CommandManager);
+        StudioState.SelectInspector(StudioState.ProjectProperties, Title, StudioState.ProjectProperties.Slug, CommandManager);
     }
 
     public void OnDeactivated() { }
 
-    private Task OnPropertyUpdated()
+    private void OnPropertyUpdated()
     {
-        StudioState.AddConsoleLog("Config", "INFO", "Updated project properties.");
         StudioState.NotifyChanged();
-        return Task.CompletedTask;
+    }
+
+    private void ExportManifest()
+    {
+        StudioState.AddConsoleLog("Config", "INFO", $"Exported manifest.json for '{StudioState.ProjectProperties.ProjectName}' ({StudioState.AccessPolicies.Count} policies, {StudioState.DiscoveryCatalog.Count} discovery entries).");
+        ToastService.ShowSuccess("Manifest Exported", $"Generated manifest.json for {StudioState.ProjectProperties.ProjectName}.");
+    }
+
+    private void PublishAllDrafts()
+    {
+        var count = StudioState.PendingCount;
+        if (count == 0) return;
+        StudioState.PublishAllDrafts();
+        ToastService.ShowSuccess("Published", $"Published {count} pending draft(s) to {StudioState.ProjectProperties.DefaultRunnerPool}.");
+    }
+
+    private async Task OpenAddDiscoveryDialog()
+    {
+        var result = await DialogService.ShowAsync<AddDiscoveryEntryDialog>("Register Discovery Catalog Entry");
+        if (result is DiscoveryCatalogEntry entry)
+        {
+            _previewDiscoveryEmpty = false;
+            ToastService.ShowSuccess("Catalog Updated", $"Registered '{entry.DisplayName}' ({entry.ServiceKey}).");
+        }
+    }
+
+    private void PingDiscoveryEntry(DiscoveryCatalogEntry entry)
+    {
+        StudioState.AddConsoleLog("Discovery", "INFO", $"Health check OK for '{entry.DisplayName}' ({entry.Endpoint}) in 38ms.");
+        ToastService.ShowSuccess("Endpoint Reachable", $"{entry.DisplayName} responded in 38ms.");
+    }
+
+    private void RemoveDiscoveryEntry(DiscoveryCatalogEntry entry)
+    {
+        StudioState.RemoveDiscoveryEntry(entry.ServiceKey);
+        ToastService.ShowWarning("Entry Removed", $"Removed '{entry.DisplayName}' from Discovery Catalog.");
+    }
+
+    private async Task OpenAddPolicyDialog()
+    {
+        var result = await DialogService.ShowAsync<AddAccessPolicyDialog>("Add Access Policy");
+        if (result is AccessPolicyRule rule)
+        {
+            ToastService.ShowSuccess("Policy Added", $"Created '{rule.PolicyName}' for {rule.Role}.");
+        }
+    }
+
+    private void TogglePolicy(AccessPolicyRule rule)
+    {
+        StudioState.ToggleAccessPolicy(rule.Id);
+        ToastService.ShowInfo("Policy Updated", $"'{rule.PolicyName}' is now {(rule.IsEnabled ? "enabled" : "disabled")}.");
+    }
+
+    private void DeletePolicy(AccessPolicyRule rule)
+    {
+        StudioState.RemoveAccessPolicy(rule.Id);
+        ToastService.ShowWarning("Policy Deleted", $"Removed '{rule.PolicyName}'.");
+    }
+
+    private async Task OpenInviteDialog()
+    {
+        var result = await DialogService.ShowAsync<InviteContributorDialog>("Invite Project Contributor");
+        if (result is ProjectInvitationModel invitation)
+        {
+            _previewContributorsEmpty = false;
+            ToastService.ShowSuccess("Invitation Sent", $"Sent {invitation.Role} invitation to {invitation.Email}.");
+        }
+    }
+
+    private void ChangeRole(ProjectContributorModel member, string? roleValue)
+    {
+        if (Enum.TryParse<ContributorRole>(roleValue, out var newRole) && newRole != member.Role)
+        {
+            StudioState.UpdateContributorRole(member.Id, newRole);
+            ToastService.ShowInfo("Role Updated", $"{member.DisplayName} is now {newRole}.");
+        }
+    }
+
+    private void RemoveContributor(ProjectContributorModel member)
+    {
+        StudioState.RemoveContributor(member.Id);
+        ToastService.ShowWarning("Contributor Removed", $"Removed {member.DisplayName} from project.");
+    }
+
+    private void PreviewInvitationLink(ProjectInvitationModel inv)
+    {
+        var targetState = inv.Status switch
+        {
+            InvitationStatus.Expired => InvitationFlowState.Expired,
+            InvitationStatus.Revoked => InvitationFlowState.Revoked,
+            _ => InvitationFlowState.Landing
+        };
+        StudioState.OpenInvitationFlow(targetState, inv.Email, inv.Role, StudioState.ProjectProperties.ProjectName);
+    }
+
+    private void ResendInvite(ProjectInvitationModel inv)
+    {
+        StudioState.ResendInvitation(inv.Id);
+        ToastService.ShowSuccess("Invitation Resent", $"Sent fresh link to {inv.Email}.");
+    }
+
+    private void RevokeInvite(ProjectInvitationModel inv)
+    {
+        StudioState.RevokeInvitation(inv.Id);
+        ToastService.ShowWarning("Invitation Revoked", $"Revoked invitation for {inv.Email}.");
+    }
+
+    private static BadgeColor GetInvitationColor(InvitationStatus status) => status switch
+    {
+        InvitationStatus.Pending => BadgeColor.Brand,
+        InvitationStatus.Expired => BadgeColor.Warning,
+        _ => BadgeColor.Danger
+    };
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
     }
 }

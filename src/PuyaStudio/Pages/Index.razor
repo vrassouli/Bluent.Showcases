@@ -39,7 +39,17 @@ else if (StudioState.CurrentSection != StudioAppSection.Workspace)
                 </button>
                 <span class="ps-topbar-sep" aria-hidden="true">|</span>
                 <Breadcrumb Size="BreadcrumbSize.Small">
-                    <BreadcrumbItem Title="@(StudioState.CurrentSection == StudioAppSection.Runners ? "Runners" : "Projects")" />
+                    @if (StudioState.CurrentSection == StudioAppSection.Runners && StudioState.SelectedRunner is { } activeRunner)
+                    {
+                        <BreadcrumbItem Title="Runners"
+                                        Href="#runners"
+                                        onclick="@EventCallback.Factory.Create(this, () => StudioState.SelectRunner(null))" />
+                        <BreadcrumbItem Title="@activeRunner.Name" />
+                    }
+                    else
+                    {
+                        <BreadcrumbItem Title="@(StudioState.CurrentSection == StudioAppSection.Runners ? "Runners" : StudioState.CurrentSection == StudioAppSection.Invitation ? "Project Invitation" : "Projects")" />
+                    }
                 </Breadcrumb>
             </div>
 
@@ -76,6 +86,13 @@ else if (StudioState.CurrentSection != StudioAppSection.Workspace)
                         <Icon Value="@FluentIcons.Server" />
                         <span>Runners</span>
                     </button>
+                    <button type="button"
+                            class="ps-rail-item @(StudioState.CurrentSection == StudioAppSection.Invitation ? "active" : "")"
+                            @onclick="GoToInvitationFlow"
+                            title="Preview Accept Project Invitation Flow (9 States)">
+                        <Icon Value="@FluentIcons.Mail" />
+                        <span>Invite</span>
+                    </button>
                 </div>
 
                 <div class="ps-activity-group">
@@ -91,6 +108,11 @@ else if (StudioState.CurrentSection != StudioAppSection.Workspace)
                 @if (StudioState.CurrentSection == StudioAppSection.Projects)
                 {
                     <ProjectsHomeView OnOpenProject="HandleOpenProject" />
+                }
+                else if (StudioState.CurrentSection == StudioAppSection.Invitation)
+                {
+                    <InvitationFlowView OnOpenProject="HandleOpenProject"
+                                        OnReturnToProjects="GoToProjectsHome" />
                 }
                 else
                 {
@@ -113,7 +135,14 @@ else if (StudioState.CurrentSection != StudioAppSection.Workspace)
                 }
             </div>
             <div class="ps-status-group">
-                <span>@(StudioState.CurrentSection == StudioAppSection.Runners ? "Select a runner to view details" : "Select a project to open its workspace")</span>
+                @if (StudioState.CurrentSection == StudioAppSection.Runners && StudioState.SelectedRunner is { } selectedRunner)
+                {
+                    <span>Inspecting @selectedRunner.Name (@selectedRunner.Region)</span>
+                }
+                else
+                {
+                    <span>@(StudioState.CurrentSection == StudioAppSection.Runners ? "Select a runner to view details" : "Select a project to open its workspace")</span>
+                }
             </div>
         </footer>
     </div>
@@ -181,6 +210,10 @@ else
                     <button type="button" class="ps-rail-item" @onclick="GoToRunners" title="Execution Runners">
                         <Icon Value="@FluentIcons.Server" />
                         <span>Runners</span>
+                    </button>
+                    <button type="button" class="ps-rail-item" @onclick="GoToInvitationFlow" title="Preview Invitation Flow (9 States)">
+                        <Icon Value="@FluentIcons.Mail" />
+                        <span>Invite</span>
                     </button>
                     <div class="ps-rail-divider" aria-hidden="true"></div>
                     <button type="button"
@@ -348,7 +381,8 @@ else
     private string GetPageTitle() => StudioState.CurrentSection switch
     {
         StudioAppSection.Workspace => $"PuyaStudio — {StudioState.ProjectProperties.ProjectName}",
-        StudioAppSection.Runners => "PuyaStudio — Runners",
+        StudioAppSection.Runners => StudioState.SelectedRunner is { } r ? $"PuyaStudio — {r.Name}" : "PuyaStudio — Runners",
+        StudioAppSection.Invitation => "PuyaStudio — Project Invitation",
         _ => "PuyaStudio — Projects"
     };
 
@@ -536,7 +570,13 @@ else
 
     private void GoToRunners()
     {
+        StudioState.SelectRunner(null);
         StudioState.NavigateToSection(StudioAppSection.Runners);
+    }
+
+    private void GoToInvitationFlow()
+    {
+        StudioState.OpenInvitationFlow(InvitationFlowState.Landing);
     }
 
     private void HandleOpenProject(StudioProjectModel project)
@@ -658,6 +698,24 @@ else
 
         switch (viewKey)
         {
+            case "test-workbench":
+                MdiService.OpenDocument<TestWorkbenchDocument>(id: "sys-test-workbench", parameters: new Dictionary<string, object?> { ["InitialMode"] = "dcn" });
+                break;
+            case "invitation":
+                GoToInvitationFlow();
+                break;
+            case "uin-phase2":
+                MdiService.OpenDocument<UinEditorDocument>(
+                    id: "asset-uin-purchase-request-phase2",
+                    parameters: new Dictionary<string, object?>
+                    {
+                        ["AssetId"] = "uin-purchase-request",
+                        ["InitialMode"] = "phase2"
+                    });
+                break;
+            case "test-uin":
+                MdiService.OpenDocument<TestWorkbenchDocument>(id: "sys-test-workbench-uin", parameters: new Dictionary<string, object?> { ["InitialMode"] = "uin" });
+                break;
             case "overview":
                 MdiService.OpenDocument<ProjectOverviewDocument>(id: "sys-overview");
                 break;
@@ -669,6 +727,9 @@ else
                 break;
             case "config-policies":
                 MdiService.OpenDocument<ProjectConfigDocument>(id: "sys-config-policies", parameters: new Dictionary<string, object?> { ["InitialSection"] = "policies" });
+                break;
+            case "config-contributors":
+                MdiService.OpenDocument<ProjectConfigDocument>(id: "sys-config-contributors", parameters: new Dictionary<string, object?> { ["InitialSection"] = "contributors" });
                 break;
             case "config-properties":
                 MdiService.OpenDocument<ProjectConfigDocument>(id: "sys-config-properties", parameters: new Dictionary<string, object?> { ["InitialSection"] = "properties" });
@@ -695,7 +756,7 @@ else
         if (result is string cmd && cmd.Contains(':'))
         {
             var parts = cmd.Split(':', 2);
-            if (StudioState.CurrentSection != StudioAppSection.Workspace && parts[0] != "view")
+            if (StudioState.CurrentSection != StudioAppSection.Workspace && parts[0] != "view" && parts[0] != "runner")
             {
                 var firstProject = StudioState.Projects.FirstOrDefault();
                 if (firstProject is not null)
@@ -706,6 +767,9 @@ else
             {
                 case "asset":
                     OpenAssetById(parts[1]);
+                    break;
+                case "runner":
+                    StudioState.SelectRunner(parts[1]);
                     break;
                 case "view":
                     OpenSystemView(parts[1]);

@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject StudioStateService StudioState
 @inject UserPreferencesService Preferences
+@inject IMdiService MdiService
 
 <div class="ps-workbench">
     <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 10px; border-bottom: 1px solid var(--ps-border-subtle);">
@@ -10,10 +11,17 @@
             <Tab Text="Output" />
         </TabList>
 
-        <Button Size="ButtonSize.Small"
-                Appearance="ButtonAppearance.Subtle"
-                Text="Clear Console"
-                OnClick="ClearConsole" />
+        <div class="ps-row-gap" style="gap: 6px;">
+            <Button Size="ButtonSize.Small"
+                    Appearance="ButtonAppearance.Subtle"
+                    Icon="@FluentIcons.Play"
+                    Text="Test Workbench"
+                    OnClick="OpenTestWorkbench" />
+            <Button Size="ButtonSize.Small"
+                    Appearance="ButtonAppearance.Subtle"
+                    Text="Clear Console"
+                    OnClick="ClearConsole" />
+        </div>
     </div>
 
     <div class="ps-workbench-body">
@@ -21,7 +29,7 @@
         {
             @if (StudioState.Problems.Count == 0)
             {
-                <div class="ps-muted" style="padding: 8px 0;">No validation issues detected in Procurement Portal.</div>
+                <div class="ps-muted" style="padding: 8px 0;">No validation issues detected in @StudioState.ProjectProperties.ProjectName.</div>
             }
             else
             {
@@ -79,6 +87,11 @@
     {
         StudioState.StateChanged += HandleStateChanged;
         Preferences.Changed += HandleStateChanged;
+    }
+
+    private void OpenTestWorkbench()
+    {
+        MdiService.OpenDocument<TestWorkbenchDocument>(id: "sys-test-workbench");
     }
 
     private void HandleStateChanged() => InvokeAsync(StateHasChanged);

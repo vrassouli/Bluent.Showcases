@@ -1,0 +1,185 @@
+@inject StudioStateService StudioState
+
+<div class="ps-dialog-form" style="min-width: 480px; max-width: 560px;">
+    <div class="ps-row-between" style="flex-wrap: wrap;">
+        <SegmentedSwitch Options="@_sourceModes" @bind-Value="_sourceMode" AriaLabel="OpenAPI import source" />
+        <Badge Text="OpenAPI 3.0 / 3.1" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+    </div>
+
+    @if (_sourceMode == "Warehouse Preset")
+    {
+        <div class="ps-card" style="background: var(--ps-surface-subtle); padding: 12px 14px;">
+            <div class="ps-row-between" style="margin-bottom: 6px;">
+                <strong>Warehouse API (v1.2.0)</strong>
+                <Badge Text="5 Operations" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+            </div>
+            <div class="ps-mono ps-muted" style="font-size: 11.5px; margin-bottom: 8px;">https://api.warehouse.puya.internal/openapi/v1/spec.json</div>
+            <div class="ps-muted" style="font-size: 12px; line-height: 1.5;">
+                Includes <span class="ps-mono">GET /warehouses</span>, <span class="ps-mono">GET /inventory/{sku}</span>,
+                <span class="ps-mono">POST /reservations</span>, <span class="ps-mono">DELETE /reservations/{reservationId}</span>,
+                and <span class="ps-mono">GET /shipments/{trackingNo}</span>.
+            </div>
+        </div>
+    }
+    else if (_sourceMode == "From URL")
+    {
+        <div class="ps-form-field">
+            <Label Text="OpenAPI Specification URL" Required="LabelRequiredState.Required" />
+            <TextField @bind-Value="_specUrl"
+                       Style="width: 100%;"
+                       Placeholder="https://api.warehouse.puya.internal/openapi/v1/spec.json"
+                       BindValueEvent="BindValueEvent.OnInput" />
+        </div>
+
+        <div class="ps-form-grid" style="margin-bottom: 0;">
+            <div class="ps-form-field">
+                <Label Text="Integration Name" Required="LabelRequiredState.Required" />
+                <TextField @bind-Value="_apiName" Style="width: 100%;" Placeholder="Warehouse API" />
+            </div>
+            <div class="ps-form-field">
+                <Label Text="Version" />
+                <TextField @bind-Value="_apiVersion" Style="width: 100%;" Placeholder="1.2.0" />
+            </div>
+        </div>
+
+        <div class="ps-form-grid" style="margin-bottom: 0;">
+            <div class="ps-form-field">
+                <Label Text="Base URL" Required="LabelRequiredState.Required" />
+                <TextField @bind-Value="_baseUrl" Style="width: 100%;" Placeholder="https://api.warehouse.puya.internal" />
+            </div>
+            <div class="ps-form-field">
+                <Label Text="Authentication Scheme" />
+                <SelectField @bind-Value="_authScheme" Style="width: 100%;">
+                    <option value="Bearer Token">Bearer Token</option>
+                    <option value="OAuth2 Client Credentials">OAuth2 Client Credentials</option>
+                    <option value="API Key Header">API Key Header</option>
+                    <option value="Mutual TLS">Mutual TLS</option>
+                </SelectField>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="ps-form-grid" style="margin-bottom: 0;">
+            <div class="ps-form-field">
+                <Label Text="Integration Name" Required="LabelRequiredState.Required" />
+                <TextField @bind-Value="_apiName" Style="width: 100%;" Placeholder="Warehouse API" />
+            </div>
+            <div class="ps-form-field">
+                <Label Text="Authentication Scheme" />
+                <SelectField @bind-Value="_authScheme" Style="width: 100%;">
+                    <option value="Bearer Token">Bearer Token</option>
+                    <option value="OAuth2 Client Credentials">OAuth2 Client Credentials</option>
+                    <option value="API Key Header">API Key Header</option>
+                </SelectField>
+            </div>
+        </div>
+
+        <div class="ps-form-field">
+            <Label Text="OpenAPI 3.1 JSON / YAML Document" Required="LabelRequiredState.Required" />
+            <textarea class="ps-xml-editor"
+                      style="min-height: 135px; border: 1px solid var(--ps-border); border-radius: 6px;"
+                      spellcheck="false"
+                      @bind="_pastedSpec"></textarea>
+        </div>
+    }
+
+    <div class="ps-card" style="padding: 10px 12px; background: var(--ps-surface-subtle);">
+        <div class="ps-row-between">
+            <span class="ps-row-gap" style="font-size: 12px; font-weight: 600;">
+                <Icon Value="@FluentIcons.CheckmarkCircle" />
+                <span>Specification Validation</span>
+            </span>
+            <Badge Text="Schema Valid · 0 Errors" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+        </div>
+        <div class="ps-muted" style="font-size: 11.5px; margin-top: 4px;">
+            Importing registers the OpenAPI contract in this project without altering existing assets until you generate or sync them.
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <MessageBar Intent="MessageBarIntent.Error" Title="Import Validation Failed">@_error</MessageBar>
+    }
+
+    <div class="ps-dialog-actions">
+        <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
+        <Button Text="Import Specification"
+                Appearance="ButtonAppearance.Primary"
+                Icon="@FluentIcons.CloudArrowUp"
+                OnClick="ImportSpec" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+
+    private static readonly string[] _sourceModes = ["Warehouse Preset", "From URL", "Paste Spec"];
+    private string _sourceMode = "Warehouse Preset";
+
+    private string _apiName = "Warehouse API";
+    private string _apiVersion = "1.2.0";
+    private string _baseUrl = "https://api.warehouse.puya.internal";
+    private string _specUrl = "https://api.warehouse.puya.internal/openapi/v1/spec.json";
+    private string _authScheme = "Bearer Token";
+    private string _pastedSpec = """
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Warehouse API", "version": "1.2.0" },
+  "servers": [{ "url": "https://api.warehouse.puya.internal" }],
+  "paths": {
+    "/warehouses": { "get": { "operationId": "ListWarehouses" } },
+    "/inventory/{sku}": { "get": { "operationId": "GetInventoryBySku" } },
+    "/reservations": { "post": { "operationId": "CreateStockReservation" } }
+  }
+}
+""";
+    private string? _error;
+
+    private void ImportSpec()
+    {
+        _error = null;
+
+        if (_sourceMode == "Warehouse Preset")
+        {
+            var warehouse = StudioState.ImportWarehouseApi();
+            Dialog?.Close(warehouse);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_apiName))
+        {
+            _error = "Integration Name is required.";
+            return;
+        }
+
+        if (_sourceMode == "From URL")
+        {
+            if (!Uri.TryCreate(_specUrl.Trim(), UriKind.Absolute, out _))
+            {
+                _error = "Provide a valid absolute OpenAPI specification URL.";
+                return;
+            }
+            if (!Uri.TryCreate(_baseUrl.Trim(), UriKind.Absolute, out _))
+            {
+                _error = "Provide a valid absolute Base URL.";
+                return;
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(_pastedSpec))
+        {
+            _error = "Paste a valid OpenAPI JSON or YAML document.";
+            return;
+        }
+
+        if (_apiName.Contains("Warehouse", StringComparison.OrdinalIgnoreCase))
+        {
+            var warehouse = StudioState.ImportWarehouseApi();
+            Dialog?.Close(warehouse);
+            return;
+        }
+
+        var custom = StudioState.ImportCustomOpenApi(_apiName, _apiVersion, _baseUrl, _specUrl, _authScheme);
+        Dialog?.Close(custom);
+    }
+}

@@ -1,0 +1,539 @@
+@implements IDisposable
+@inject StudioStateService StudioState
+@inject IToastService ToastService
+
+<div class="ps-invite-shell">
+    <div class="ps-tw-scenario-bar" role="region" aria-label="Invitation flow states">
+        <span class="ps-tw-scenario-label">Invitation States (9/9):</span>
+        <button type="button" class="ps-tw-pill @(State == InvitationFlowState.Landing ? "active" : "")" @onclick="@(() => SetState(InvitationFlowState.Landing))">1. Invitation</button>
+        <button type="button" class="ps-tw-pill @(State == InvitationFlowState.SignIn ? "active" : "")" @onclick="@(() => SetState(InvitationFlowState.SignIn))">2. Sign In</button>
+        <button type="button" class="ps-tw-pill @(State == InvitationFlowState.CreateAccount ? "active" : "")" @onclick="@(() => SetState(InvitationFlowState.CreateAccount))">3. Create Account</button>
+        <button type="button" class="ps-tw-pill @(State == InvitationFlowState.AuthenticatedConfirmation ? "active" : "")" @onclick="@(() => SetState(InvitationFlowState.AuthenticatedConfirmation))">4. Auth Confirm</button>
+        <button type="button" class="ps-tw-pill @(State == InvitationFlowState.Confirmed ? "active" : "")" @onclick="@(() => SetState(InvitationFlowState.Confirmed))">5. Confirmed</button>
+        <button type="button" class="ps-tw-pill @(State == InvitationFlowState.Expired ? "active" : "")" @onclick="@(() => SetState(InvitationFlowState.Expired))">6. Expired</button>
+        <button type="button" class="ps-tw-pill @(State == InvitationFlowState.Revoked ? "active" : "")" @onclick="@(() => SetState(InvitationFlowState.Revoked))">7. Revoked</button>
+        <button type="button" class="ps-tw-pill @(State == InvitationFlowState.AlreadyAccepted ? "active" : "")" @onclick="@(() => SetState(InvitationFlowState.AlreadyAccepted))">8. Already Accepted</button>
+        <button type="button" class="ps-tw-pill @(State == InvitationFlowState.EmailMismatch ? "active" : "")" @onclick="@(() => SetState(InvitationFlowState.EmailMismatch))">9. Email Mismatch</button>
+    </div>
+
+    <div class="ps-invite-stage">
+        <div class="ps-invite-card">
+            <div class="ps-invite-brand-row">
+                <div class="ps-brand">
+                    <span class="ps-brand-mark">PS</span>
+                    <span>PuyaStudio Studio</span>
+                </div>
+                <Badge Text="Project Invitation" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+            </div>
+
+            @switch (State)
+            {
+                case InvitationFlowState.Landing:
+                    <div class="ps-invite-hero">
+                        <div class="ps-home-empty-icon" aria-hidden="true">
+                            <Icon Value="@FluentIcons.Mail" />
+                        </div>
+                        <h1 class="ps-invite-title">You're invited to collaborate</h1>
+                        <p class="ps-invite-desc">
+                            <strong>@StudioState.CurrentUserDisplayName</strong> invited you to join
+                            <strong>@ProjectName</strong> on PuyaStudio Studio.
+                        </p>
+                    </div>
+
+                    <div class="ps-card ps-invite-meta-box">
+                        <div class="ps-kv-list">
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Project</span>
+                                <strong>@ProjectName</strong>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Invited Email</span>
+                                <span class="ps-mono" style="font-weight: 600;">@InvitedEmail</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Assigned Role</span>
+                                <Badge Text="@InvitedRole.ToString()" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Permissions</span>
+                                <span style="font-size: 12px;">@RolePermissionsSummary</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Expires</span>
+                                <span>In 6 days</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ps-invite-stack">
+                        <Button Appearance="ButtonAppearance.Primary"
+                                Icon="@FluentIcons.Person"
+                                Text="Sign In to Accept Invitation"
+                                Style="width: 100%;"
+                                OnClick="@(() => SetState(InvitationFlowState.SignIn))" />
+                        <Button Appearance="ButtonAppearance.Outline"
+                                Icon="@FluentIcons.PersonAdd"
+                                Text="Create Account to Accept"
+                                Style="width: 100%;"
+                                OnClick="@(() => SetState(InvitationFlowState.CreateAccount))" />
+                        <Button Appearance="ButtonAppearance.Subtle"
+                                Text="Continue as Signed-In User (Preview)"
+                                Style="width: 100%;"
+                                OnClick="@(() => SetState(InvitationFlowState.AuthenticatedConfirmation))" />
+                    </div>
+                    break;
+
+                case InvitationFlowState.SignIn:
+                    <div class="ps-invite-hero" style="text-align: left;">
+                        <h1 class="ps-invite-title" style="font-size: 19px;">Sign in to accept invitation</h1>
+                        <p class="ps-invite-desc" style="margin-bottom: 0;">
+                            Sign in with <span class="ps-mono" style="font-weight: 600;">@InvitedEmail</span> to join <strong>@ProjectName</strong> as <strong>@InvitedRole</strong>.
+                        </p>
+                    </div>
+
+                    <div class="ps-dialog-form" style="padding-top: 0;">
+                        <div class="ps-form-field">
+                            <Label Text="Email Address" Required="LabelRequiredState.Required" />
+                            <TextField @bind-Value="_signInEmail" Style="width: 100%;" Placeholder="name@company.com" />
+                        </div>
+                        <div class="ps-form-field">
+                            <Label Text="Password" Required="LabelRequiredState.Required" />
+                            <TextField @bind-Value="_signInPassword" Type="password" Style="width: 100%;" Placeholder="Enter your password" />
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(_formError))
+                        {
+                            <MessageBar Intent="MessageBarIntent.Error" Title="Sign-in required">@_formError</MessageBar>
+                        }
+
+                        <Button Appearance="ButtonAppearance.Primary"
+                                Text="Sign In & Continue"
+                                Style="width: 100%;"
+                                OnClick="HandleSignInSubmit" />
+
+                        <div class="ps-invite-divider"><span>or continue with external provider</span></div>
+
+                        <div class="ps-row-gap" style="justify-content: space-between;">
+                            <Button Appearance="ButtonAppearance.Outline"
+                                    Icon="@FluentIcons.ShieldLock"
+                                    Text="Corporate SSO (OIDC)"
+                                    Style="flex: 1;"
+                                    OnClick="@(() => SetState(InvitationFlowState.AuthenticatedConfirmation))" />
+                            <Button Appearance="ButtonAppearance.Outline"
+                                    Icon="@FluentIcons.Globe"
+                                    Text="GitHub"
+                                    Style="flex: 1;"
+                                    OnClick="@(() => SetState(InvitationFlowState.AuthenticatedConfirmation))" />
+                        </div>
+
+                        <div class="ps-row-between" style="font-size: 12px; padding-top: 6px;">
+                            <span class="ps-muted">Need an account?</span>
+                            <button type="button" class="ps-inline-link" @onclick="@(() => SetState(InvitationFlowState.CreateAccount))">Create account instead</button>
+                        </div>
+                    </div>
+                    break;
+
+                case InvitationFlowState.CreateAccount:
+                    <div class="ps-invite-hero" style="text-align: left;">
+                        <h1 class="ps-invite-title" style="font-size: 19px;">Create your PuyaStudio account</h1>
+                        <p class="ps-invite-desc" style="margin-bottom: 0;">
+                            Your account will be automatically added to <strong>@ProjectName</strong> as <strong>@InvitedRole</strong>.
+                        </p>
+                    </div>
+
+                    <div class="ps-dialog-form" style="padding-top: 0;">
+                        <div class="ps-form-field">
+                            <Label Text="Invited Email" />
+                            <TextField Value="@InvitedEmail" ReadOnly="true" Style="width: 100%;" />
+                            <span class="ps-muted" style="font-size: 11px;">Locked to the email address on your invitation link.</span>
+                        </div>
+                        <div class="ps-form-field">
+                            <Label Text="Full Name" Required="LabelRequiredState.Required" />
+                            <TextField @bind-Value="_registerName" Style="width: 100%;" Placeholder="e.g. Mehdi Hosseini" />
+                        </div>
+                        <div class="ps-form-grid" style="margin-bottom: 0;">
+                            <div class="ps-form-field">
+                                <Label Text="Password" Required="LabelRequiredState.Required" />
+                                <TextField @bind-Value="_registerPassword" Type="password" Style="width: 100%;" />
+                            </div>
+                            <div class="ps-form-field">
+                                <Label Text="Confirm Password" Required="LabelRequiredState.Required" />
+                                <TextField @bind-Value="_registerConfirm" Type="password" Style="width: 100%;" />
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(_formError))
+                        {
+                            <MessageBar Intent="MessageBarIntent.Error" Title="Check your details">@_formError</MessageBar>
+                        }
+
+                        <Button Appearance="ButtonAppearance.Primary"
+                                Icon="@FluentIcons.PersonAdd"
+                                Text="Create Account & Accept Invitation"
+                                Style="width: 100%;"
+                                OnClick="HandleCreateAccountSubmit" />
+
+                        <div class="ps-row-between" style="font-size: 12px; padding-top: 4px;">
+                            <span class="ps-muted">Already have a PuyaStudio account?</span>
+                            <button type="button" class="ps-inline-link" @onclick="@(() => SetState(InvitationFlowState.SignIn))">Sign in</button>
+                        </div>
+                    </div>
+                    break;
+
+                case InvitationFlowState.AuthenticatedConfirmation:
+                    <div class="ps-invite-hero">
+                        <div class="ps-row-gap" style="justify-content: center; margin-bottom: 10px;">
+                            <Avatar Name="@_registerName" Size="AvatarSize.Size28" />
+                            <div style="text-align: left;">
+                                <div style="font-size: 12.5px; font-weight: 600;">Signed in as @_registerName</div>
+                                <div class="ps-mono ps-muted" style="font-size: 11.5px;">@InvitedEmail</div>
+                            </div>
+                            <Badge Text="Email Verified" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        </div>
+                        <h1 class="ps-invite-title">Confirm joining @ProjectName</h1>
+                        <p class="ps-invite-desc">
+                            Review your project role and workspace permissions before accepting this invitation.
+                        </p>
+                    </div>
+
+                    <div class="ps-card ps-invite-meta-box">
+                        <div class="ps-kv-list">
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Project Workspace</span>
+                                <strong>@ProjectName</strong>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Invited By</span>
+                                <span>@StudioState.CurrentUserDisplayName</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Role</span>
+                                <Badge Text="@InvitedRole.ToString()" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Access Scope</span>
+                                <span style="font-size: 12px;">@RolePermissionsSummary</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ps-invite-stack">
+                        <Button Appearance="ButtonAppearance.Primary"
+                                Icon="@FluentIcons.CheckmarkCircle"
+                                Text="@($"Accept & Join {ProjectName}")"
+                                Style="width: 100%;"
+                                OnClick="AcceptAuthenticatedInvitation" />
+                        <div class="ps-row-gap" style="justify-content: space-between;">
+                            <Button Appearance="ButtonAppearance.Subtle"
+                                    Text="Switch Account"
+                                    Style="flex: 1;"
+                                    OnClick="@(() => SetState(InvitationFlowState.EmailMismatch))" />
+                            <Button Appearance="ButtonAppearance.Subtle"
+                                    Text="Decline"
+                                    Style="flex: 1;"
+                                    OnClick="DeclineInvitation" />
+                        </div>
+                    </div>
+                    break;
+
+                case InvitationFlowState.Confirmed:
+                    <div class="ps-invite-hero">
+                        <div class="ps-home-empty-icon" style="color: var(--ps-success); border-color: var(--ps-success);" aria-hidden="true">
+                            <Icon Value="@FluentIcons.CheckmarkCircle" />
+                        </div>
+                        <Badge Text="Invitation Accepted" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                        <h1 class="ps-invite-title" style="margin-top: 10px;">Welcome to @ProjectName</h1>
+                        <p class="ps-invite-desc">
+                            Your membership is now active as <strong>@InvitedRole</strong>. You can immediately open the workspace, edit assets, and test against assigned runners.
+                        </p>
+                    </div>
+
+                    <div class="ps-card ps-invite-meta-box">
+                        <div class="ps-kv-list">
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Member</span>
+                                <strong>@_registerName (@InvitedEmail)</strong>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Project</span>
+                                <span>@ProjectName</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Granted Role</span>
+                                <Badge Text="@InvitedRole.ToString()" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ps-invite-stack">
+                        <Button Appearance="ButtonAppearance.Primary"
+                                Icon="@FluentIcons.FolderOpen"
+                                Text="@($"Open {ProjectName} Workspace")"
+                                Style="width: 100%;"
+                                OnClick="OpenInvitedProjectWorkspace" />
+                        <Button Appearance="ButtonAppearance.Subtle"
+                                Text="Go to All Projects"
+                                Style="width: 100%;"
+                                OnClick="ReturnToProjects" />
+                    </div>
+                    break;
+
+                case InvitationFlowState.Expired:
+                    <div class="ps-invite-hero">
+                        <div class="ps-home-empty-icon" style="color: var(--ps-warning); border-color: var(--ps-warning);" aria-hidden="true">
+                            <Icon Value="@FluentIcons.Mail" />
+                        </div>
+                        <Badge Text="Invitation Expired" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                        <h1 class="ps-invite-title" style="margin-top: 10px;">This invitation link has expired</h1>
+                        <p class="ps-invite-desc">
+                            Project invitations remain valid for 7 days for security. Ask <strong>@StudioState.CurrentUserDisplayName</strong> to send a new invitation for <strong>@ProjectName</strong>.
+                        </p>
+                    </div>
+
+                    <div class="ps-card ps-invite-meta-box">
+                        <div class="ps-kv-list">
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Invited Email</span>
+                                <span class="ps-mono">@InvitedEmail</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Expired On</span>
+                                <span>2 days ago</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ps-invite-stack">
+                        <Button Appearance="ButtonAppearance.Primary"
+                                Icon="@FluentIcons.ArrowSync"
+                                Text="Request New Invitation"
+                                Style="width: 100%;"
+                                OnClick="RequestNewInvitation" />
+                        <Button Appearance="ButtonAppearance.Subtle"
+                                Text="Back to PuyaStudio"
+                                Style="width: 100%;"
+                                OnClick="ReturnToProjects" />
+                    </div>
+                    break;
+
+                case InvitationFlowState.Revoked:
+                    <div class="ps-invite-hero">
+                        <div class="ps-home-empty-icon" style="color: var(--ps-danger); border-color: var(--ps-danger);" aria-hidden="true">
+                            <Icon Value="@FluentIcons.ShieldLock" />
+                        </div>
+                        <Badge Text="Invitation Revoked" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                        <h1 class="ps-invite-title" style="margin-top: 10px;">This invitation is no longer valid</h1>
+                        <p class="ps-invite-desc">
+                            A project owner revoked this invitation to <strong>@ProjectName</strong> before it was accepted. If you believe this is a mistake, contact <strong>@StudioState.CurrentUserDisplayName</strong>.
+                        </p>
+                    </div>
+
+                    <div class="ps-card ps-invite-meta-box">
+                        <div class="ps-kv-list">
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Project</span>
+                                <strong>@ProjectName</strong>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Status</span>
+                                <Badge Text="Revoked by Owner" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ps-invite-stack">
+                        <Button Appearance="ButtonAppearance.Primary"
+                                Text="Return to Projects"
+                                Style="width: 100%;"
+                                OnClick="ReturnToProjects" />
+                    </div>
+                    break;
+
+                case InvitationFlowState.AlreadyAccepted:
+                    <div class="ps-invite-hero">
+                        <div class="ps-home-empty-icon" style="color: var(--ps-primary); border-color: var(--ps-primary);" aria-hidden="true">
+                            <Icon Value="@FluentIcons.CheckmarkCircle" />
+                        </div>
+                        <Badge Text="Already Accepted" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                        <h1 class="ps-invite-title" style="margin-top: 10px;">Invitation already accepted</h1>
+                        <p class="ps-invite-desc">
+                            This invitation link for <strong>@ProjectName</strong> has already been claimed by <span class="ps-mono">@InvitedEmail</span>. You already have active access to the workspace.
+                        </p>
+                    </div>
+
+                    <div class="ps-invite-stack">
+                        <Button Appearance="ButtonAppearance.Primary"
+                                Icon="@FluentIcons.FolderOpen"
+                                Text="@($"Open {ProjectName}")"
+                                Style="width: 100%;"
+                                OnClick="OpenInvitedProjectWorkspace" />
+                        <Button Appearance="ButtonAppearance.Subtle"
+                                Text="Go to All Projects"
+                                Style="width: 100%;"
+                                OnClick="ReturnToProjects" />
+                    </div>
+                    break;
+
+                case InvitationFlowState.EmailMismatch:
+                    <div class="ps-invite-hero">
+                        <div class="ps-home-empty-icon" style="color: var(--ps-warning); border-color: var(--ps-warning);" aria-hidden="true">
+                            <Icon Value="@FluentIcons.People" />
+                        </div>
+                        <Badge Text="Account Mismatch" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                        <h1 class="ps-invite-title" style="margin-top: 10px;">Signed in with a different email</h1>
+                        <p class="ps-invite-desc">
+                            PuyaStudio requires the signed-in account email to match the invited email address before granting access to <strong>@ProjectName</strong>.
+                        </p>
+                    </div>
+
+                    <div class="ps-card ps-invite-meta-box">
+                        <div class="ps-kv-list">
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Currently Signed In</span>
+                                <span class="ps-mono" style="color: var(--ps-danger); font-weight: 600;">a.rahimi@puyastudio.dev</span>
+                            </div>
+                            <div class="ps-kv-row">
+                                <span class="ps-muted">Invited Email</span>
+                                <span class="ps-mono" style="color: var(--ps-success); font-weight: 600;">@InvitedEmail</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ps-invite-stack">
+                        <Button Appearance="ButtonAppearance.Primary"
+                                Icon="@FluentIcons.Person"
+                                Text="@($"Sign Out & Sign In as {InvitedEmail}")"
+                                Style="width: 100%;"
+                                OnClick="@(() => SetState(InvitationFlowState.SignIn))" />
+                        <Button Appearance="ButtonAppearance.Outline"
+                                Text="Stay Signed In & Go to My Projects"
+                                Style="width: 100%;"
+                                OnClick="ReturnToProjects" />
+                    </div>
+                    break;
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback<StudioProjectModel> OnOpenProject { get; set; }
+    [Parameter] public EventCallback OnReturnToProjects { get; set; }
+
+    private string _signInEmail = "m.hosseini@puyastudio.dev";
+    private string _signInPassword = "••••••••••••";
+    private string _registerName = "Mehdi Hosseini";
+    private string _registerPassword = "••••••••••••";
+    private string _registerConfirm = "••••••••••••";
+    private string? _formError;
+
+    private InvitationFlowState State => StudioState.ActiveInvitationState;
+    private string InvitedEmail => StudioState.ActiveInvitationEmail;
+    private ContributorRole InvitedRole => StudioState.ActiveInvitationRole;
+    private string ProjectName => StudioState.ActiveInvitationProjectName;
+
+    private string RolePermissionsSummary => InvitedRole switch
+    {
+        ContributorRole.Owner => "Full workspace control, contributors, runners & access policies",
+        ContributorRole.Viewer => "Read-only access to BPMN flows, UIN forms & Data Connectors",
+        _ => "Edit BPMN/UIN/DCN assets, save drafts, run tests & publish updates"
+    };
+
+    protected override void OnInitialized()
+    {
+        _signInEmail = InvitedEmail;
+        StudioState.StateChanged += HandleStateChanged;
+    }
+
+    private void SetState(InvitationFlowState next)
+    {
+        _formError = null;
+        if (next == InvitationFlowState.SignIn)
+            _signInEmail = InvitedEmail;
+        StudioState.SetInvitationFlowState(next);
+    }
+
+    private void HandleSignInSubmit()
+    {
+        _formError = null;
+        if (string.IsNullOrWhiteSpace(_signInEmail) || string.IsNullOrWhiteSpace(_signInPassword))
+        {
+            _formError = "Enter both your email address and password.";
+            return;
+        }
+
+        if (!string.Equals(_signInEmail.Trim(), InvitedEmail, StringComparison.OrdinalIgnoreCase))
+        {
+            StudioState.SetInvitationFlowState(InvitationFlowState.EmailMismatch);
+            ToastService.ShowWarning("Email Mismatch", $"Signed in as {_signInEmail.Trim()}, but invitation belongs to {InvitedEmail}.");
+            return;
+        }
+
+        StudioState.SetInvitationFlowState(InvitationFlowState.AuthenticatedConfirmation);
+    }
+
+    private void HandleCreateAccountSubmit()
+    {
+        _formError = null;
+        if (string.IsNullOrWhiteSpace(_registerName))
+        {
+            _formError = "Full Name is required.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_registerPassword) || _registerPassword != _registerConfirm)
+        {
+            _formError = "Passwords must match.";
+            return;
+        }
+
+        StudioState.CompleteInvitationAcceptance(_registerName, InvitedEmail, InvitedRole);
+        ToastService.ShowSuccess("Account Created", $"Welcome to {ProjectName}, {_registerName}!");
+    }
+
+    private void AcceptAuthenticatedInvitation()
+    {
+        StudioState.CompleteInvitationAcceptance(_registerName, InvitedEmail, InvitedRole);
+        ToastService.ShowSuccess("Invitation Accepted", $"You joined {ProjectName} as {InvitedRole}.");
+    }
+
+    private void DeclineInvitation()
+    {
+        ToastService.ShowInfo("Invitation Declined", $"Declined invitation to {ProjectName}.");
+        ReturnToProjects();
+    }
+
+    private void RequestNewInvitation()
+    {
+        StudioState.InviteContributor(InvitedEmail, InvitedRole);
+        ToastService.ShowSuccess("Request Sent", $"Requested a fresh invitation link for {InvitedEmail}.");
+        StudioState.SetInvitationFlowState(InvitationFlowState.Landing);
+    }
+
+    private void OpenInvitedProjectWorkspace()
+    {
+        var project = StudioState.Projects.FirstOrDefault(p => string.Equals(p.Name, ProjectName, StringComparison.OrdinalIgnoreCase))
+            ?? StudioState.Projects.FirstOrDefault();
+        if (project is not null)
+        {
+            if (OnOpenProject.HasDelegate)
+                _ = OnOpenProject.InvokeAsync(project);
+            else
+                StudioState.OpenProject(project);
+        }
+    }
+
+    private void ReturnToProjects()
+    {
+        if (OnReturnToProjects.HasDelegate)
+            _ = OnReturnToProjects.InvokeAsync();
+        else
+            StudioState.NavigateToSection(StudioAppSection.Projects);
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        StudioState.StateChanged -= HandleStateChanged;
+    }
+}

@@ -14,6 +14,11 @@ public sealed class StudioStateService
     public List<StudioProjectModel> Projects { get; } = [];
     public StudioAppSection CurrentSection { get; private set; } = StudioAppSection.Projects;
     public StudioProjectModel? ActiveProject { get; private set; }
+    public string? SelectedRunnerId { get; private set; }
+    public InvitationFlowState ActiveInvitationState { get; private set; } = InvitationFlowState.Landing;
+    public string ActiveInvitationEmail { get; private set; } = "m.hosseini@puyastudio.dev";
+    public ContributorRole ActiveInvitationRole { get; private set; } = ContributorRole.Editor;
+    public string ActiveInvitationProjectName { get; private set; } = "Order Management";
     public List<StudioAsset> Assets { get; } = [];
     public List<RunnerNodeModel> Runners { get; } = [];
     public List<ApiIntegrationModel> ApiIntegrations { get; } = [];
@@ -21,6 +26,8 @@ public sealed class StudioStateService
     public List<ConsoleLogEntry> ConsoleLogs { get; } = [];
     public List<AccessPolicyRule> AccessPolicies { get; } = [];
     public List<DiscoveryCatalogEntry> DiscoveryCatalog { get; } = [];
+    public List<ProjectContributorModel> Contributors { get; } = [];
+    public List<ProjectInvitationModel> Invitations { get; } = [];
 
     public string? ActiveAssetId { get; private set; }
     public object? SelectedInspectorObject { get; private set; }
@@ -38,8 +45,10 @@ public sealed class StudioStateService
     public IEnumerable<StudioAsset> PendingAssets => Assets.Where(a => a.IsDraft);
     public int PendingCount => Assets.Count(a => a.IsDraft);
     public int OnlineRunnerCount => Runners.Count(r => r.Status is RunnerStatus.Online or RunnerStatus.Busy);
+    public RunnerNodeModel? SelectedRunner => SelectedRunnerId is null ? null : Runners.FirstOrDefault(r => r.Id == SelectedRunnerId);
 
     public StudioAsset? GetAsset(string id) => Assets.FirstOrDefault(a => a.Id == id);
+    public RunnerNodeModel? GetRunner(string id) => Runners.FirstOrDefault(r => r.Id == id);
 
     public void NavigateToSection(StudioAppSection section)
     {
@@ -47,6 +56,62 @@ public sealed class StudioStateService
         if (section == StudioAppSection.Projects)
         {
             ActiveAssetId = null;
+            SelectedRunnerId = null;
+        }
+        else if (section != StudioAppSection.Runners)
+        {
+            SelectedRunnerId = null;
+        }
+        NotifyChanged();
+    }
+
+    public void OpenInvitationFlow(InvitationFlowState state = InvitationFlowState.Landing, string? email = null, ContributorRole? role = null, string? projectName = null)
+    {
+        ActiveInvitationState = state;
+        if (!string.IsNullOrWhiteSpace(email)) ActiveInvitationEmail = email.Trim();
+        if (role.HasValue) ActiveInvitationRole = role.Value;
+        if (!string.IsNullOrWhiteSpace(projectName)) ActiveInvitationProjectName = projectName.Trim();
+        else ActiveInvitationProjectName = ActiveProject?.Name ?? "Order Management";
+        CurrentSection = StudioAppSection.Invitation;
+        NotifyChanged();
+    }
+
+    public void SetInvitationFlowState(InvitationFlowState state)
+    {
+        ActiveInvitationState = state;
+        NotifyChanged();
+    }
+
+    public void CompleteInvitationAcceptance(string displayName, string email, ContributorRole role)
+    {
+        var cleanEmail = email.Trim();
+        if (!Contributors.Any(c => string.Equals(c.Email, cleanEmail, StringComparison.OrdinalIgnoreCase)))
+        {
+            Contributors.Add(new ProjectContributorModel
+            {
+                Id = $"contrib-{Guid.NewGuid().ToString("N")[..6]}",
+                DisplayName = string.IsNullOrWhiteSpace(displayName) ? cleanEmail.Split('@')[0] : displayName.Trim(),
+                Email = cleanEmail,
+                Role = role,
+                Department = "Collaborator",
+                JoinedAt = "Just now",
+                LastActive = "Online now"
+            });
+            if (ActiveProject is not null) ActiveProject.Members++;
+        }
+
+        Invitations.RemoveAll(i => string.Equals(i.Email, cleanEmail, StringComparison.OrdinalIgnoreCase));
+        ActiveInvitationState = InvitationFlowState.Confirmed;
+        AddConsoleLog("Contributors", "INFO", $"{displayName} ({cleanEmail}) accepted invitation as {role} for '{ActiveInvitationProjectName}'.");
+        NotifyChanged();
+    }
+
+    public void SelectRunner(string? runnerId)
+    {
+        SelectedRunnerId = runnerId;
+        if (runnerId is not null)
+        {
+            CurrentSection = StudioAppSection.Runners;
         }
         NotifyChanged();
     }
@@ -59,6 +124,7 @@ public sealed class StudioStateService
         ProjectProperties.ProjectName = project.Name;
         ProjectProperties.Slug = project.Slug;
         CurrentSection = StudioAppSection.Workspace;
+        SelectedRunnerId = null;
         AddConsoleLog("Workspace", "INFO", $"Opened project '{project.Name}' ({project.Slug}).");
         NotifyChanged();
     }
@@ -265,8 +331,9 @@ public sealed class StudioStateService
         return asset;
     }
 
-    public RunnerNodeModel RegisterRunner(string name, string region, string environment)
+    public RunnerNodeModel RegisterRunner(string name, string region, string environment, string? primaryEndpoint = null)
     {
+        var keySuffix = Guid.NewGuid().ToString("N")[..4];
         var runner = new RunnerNodeModel
         {
             Id = $"runner-{Guid.NewGuid().ToString("N")[..6]}",
@@ -275,10 +342,30 @@ public sealed class StudioStateService
             Environment = string.IsNullOrWhiteSpace(environment) ? "Staging" : environment.Trim(),
             Version = "2.8.4",
             Status = RunnerStatus.Online,
+            ActivationState = RunnerActivationState.PendingActivation,
+            PrimaryEndpoint = primaryEndpoint?.Trim() ?? string.Empty,
+            ApiKeyPrefix = $"puya_rk_{environment.ToLowerInvariant()[..Math.Min(4, environment.Length)]}_{keySuffix}",
+            ApiKeyCreatedAt = "Just now",
+            PublicKeyFingerprint = "Pending first activation",
+            SyncStatus = "Awaiting activation",
+            LastSyncAt = "Never",
             ActiveFlows = 0,
             CpuPercent = 12,
             MemoryPercent = 28,
-            LastHeartbeat = "1s ago"
+            LastHeartbeat = "1s ago",
+            AssignedProjects = [ProjectProperties.ProjectName],
+            SyncHistory =
+            [
+                new RunnerSyncEvent
+                {
+                    Timestamp = DateTime.Now.ToString("HH:mm:ss"),
+                    ProjectName = ProjectProperties.ProjectName,
+                    Status = "Queued",
+                    AssetsCount = Assets.Count,
+                    DurationMs = 0,
+                    Message = "Runner registered. Waiting for initial activation handshake."
+                }
+            ]
         };
 
         Runners.Add(runner);
@@ -298,16 +385,484 @@ public sealed class StudioStateService
         NotifyChanged();
     }
 
-    public void ApplyApiUpgrade(string integrationId)
+    public (bool Success, string? Error) UpdateRunnerEndpoint(string runnerId, string endpoint)
+    {
+        var runner = GetRunner(runnerId);
+        if (runner is null) return (false, "Runner not found.");
+
+        var trimmed = endpoint.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            runner.PrimaryEndpoint = string.Empty;
+            AddConsoleLog("Runners", "INFO", $"Cleared primary endpoint for '{runner.Name}'.");
+            NotifyChanged();
+            return (true, null);
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+            return (false, "Endpoint must be an absolute URL (e.g. https://runner.corp.internal).");
+
+        if (!string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+            return (false, "Credentials, query strings, and fragments are not allowed.");
+
+        var isHttps = string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+        var isHttpLoopback = string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) && uri.IsLoopback;
+        if (!isHttps && !isHttpLoopback)
+            return (false, "HTTPS is required for network endpoints; HTTP is accepted only for loopback addresses.");
+
+        runner.PrimaryEndpoint = trimmed.TrimEnd('/');
+        AddConsoleLog("Runners", "INFO", $"Updated primary endpoint for '{runner.Name}' to {runner.PrimaryEndpoint}.");
+        NotifyChanged();
+        return (true, null);
+    }
+
+    public string RotateRunnerApiKey(string runnerId)
+    {
+        var runner = GetRunner(runnerId);
+        if (runner is null) return string.Empty;
+
+        var prefix = $"puya_rk_live_{Guid.NewGuid().ToString("N")[..4]}";
+        var fullKey = $"{prefix}_{Guid.NewGuid().ToString("N")[..16]}";
+        runner.ApiKeyPrefix = prefix;
+        runner.ApiKeyCreatedAt = "Just now";
+        runner.ActivationState = RunnerActivationState.Active;
+        runner.PublicKeyFingerprint = $"SHA256:{Guid.NewGuid().ToString("N")[..4]}:{Guid.NewGuid().ToString("N")[..4]}:{Guid.NewGuid().ToString("N")[..4]}";
+        AddConsoleLog("Runners", "WARN", $"Rotated API key & signing material for '{runner.Name}'.");
+        NotifyChanged();
+        return fullKey;
+    }
+
+    public void TriggerRunnerSync(string runnerId)
+    {
+        var runner = GetRunner(runnerId);
+        if (runner is null) return;
+
+        var projectName = runner.AssignedProjects.FirstOrDefault() ?? ProjectProperties.ProjectName;
+        runner.ActivationState = RunnerActivationState.Active;
+        runner.SyncStatus = "Synced";
+        runner.LastSyncAt = "Just now";
+        runner.LastHeartbeat = "1s ago";
+        if (runner.Status == RunnerStatus.Degraded)
+            runner.Status = RunnerStatus.Online;
+
+        runner.SyncHistory.Insert(0, new RunnerSyncEvent
+        {
+            Timestamp = DateTime.Now.ToString("HH:mm:ss"),
+            ProjectName = projectName,
+            Status = "Synced",
+            AssetsCount = Assets.Count,
+            DurationMs = 148,
+            Message = $"Synced {Assets.Count} published assets, manifest.json, and policies.xml."
+        });
+
+        AddConsoleLog("Runners", "INFO", $"Manual asset re-sync completed on '{runner.Name}' ({Assets.Count} assets).");
+        NotifyChanged();
+    }
+
+    public void ToggleRunnerProjectAssignment(string runnerId, string projectName)
+    {
+        var runner = GetRunner(runnerId);
+        if (runner is null) return;
+
+        if (runner.AssignedProjects.Contains(projectName))
+        {
+            runner.AssignedProjects.Remove(projectName);
+            AddConsoleLog("Runners", "INFO", $"Unassigned '{projectName}' from runner '{runner.Name}'.");
+        }
+        else
+        {
+            runner.AssignedProjects.Add(projectName);
+            AddConsoleLog("Runners", "INFO", $"Assigned '{projectName}' to runner '{runner.Name}'.");
+        }
+
+        NotifyChanged();
+    }
+
+    public void DeleteRunner(string runnerId)
+    {
+        var runner = GetRunner(runnerId);
+        if (runner is null) return;
+
+        Runners.Remove(runner);
+        if (SelectedRunnerId == runnerId)
+            SelectedRunnerId = null;
+
+        AddConsoleLog("Runners", "WARN", $"Removed runner '{runner.Name}'.");
+        NotifyChanged();
+    }
+
+    public ProjectInvitationModel InviteContributor(string email, ContributorRole role)
+    {
+        var invitation = new ProjectInvitationModel
+        {
+            Id = $"inv-{Guid.NewGuid().ToString("N")[..6]}",
+            Email = email.Trim(),
+            Role = role,
+            Status = InvitationStatus.Pending,
+            InvitedBy = CurrentUserDisplayName,
+            SentAt = "Just now",
+            ExpiresIn = "7 days"
+        };
+
+        Invitations.Insert(0, invitation);
+        AddConsoleLog("Contributors", "INFO", $"Sent {role} invitation to {invitation.Email}.");
+        NotifyChanged();
+        return invitation;
+    }
+
+    public void UpdateContributorRole(string contributorId, ContributorRole newRole)
+    {
+        var member = Contributors.FirstOrDefault(c => c.Id == contributorId);
+        if (member is null) return;
+
+        member.Role = newRole;
+        AddConsoleLog("Contributors", "INFO", $"Changed role for {member.DisplayName} to {newRole}.");
+        NotifyChanged();
+    }
+
+    public void RemoveContributor(string contributorId)
+    {
+        var member = Contributors.FirstOrDefault(c => c.Id == contributorId);
+        if (member is null) return;
+
+        Contributors.Remove(member);
+        if (ActiveProject is not null && ActiveProject.Members > 1)
+            ActiveProject.Members--;
+
+        AddConsoleLog("Contributors", "WARN", $"Removed {member.DisplayName} ({member.Email}) from {ProjectProperties.ProjectName}.");
+        NotifyChanged();
+    }
+
+    public void ResendInvitation(string invitationId)
+    {
+        var inv = Invitations.FirstOrDefault(i => i.Id == invitationId);
+        if (inv is null) return;
+
+        inv.Status = InvitationStatus.Pending;
+        inv.SentAt = "Resent just now";
+        inv.ExpiresIn = "7 days";
+        AddConsoleLog("Contributors", "INFO", $"Resent invitation email to {inv.Email}.");
+        NotifyChanged();
+    }
+
+    public void RevokeInvitation(string invitationId)
+    {
+        var inv = Invitations.FirstOrDefault(i => i.Id == invitationId);
+        if (inv is null) return;
+
+        inv.Status = InvitationStatus.Revoked;
+        inv.ExpiresIn = "Revoked";
+        AddConsoleLog("Contributors", "WARN", $"Revoked invitation for {inv.Email}.");
+        NotifyChanged();
+    }
+
+    public DiscoveryCatalogEntry AddDiscoveryEntry(string serviceKey, string displayName, string category, string protocol, string endpoint, string visibility, string description)
+    {
+        var entry = new DiscoveryCatalogEntry
+        {
+            ServiceKey = serviceKey.Trim(),
+            DisplayName = displayName.Trim(),
+            Category = string.IsNullOrWhiteSpace(category) ? "External Service" : category.Trim(),
+            Protocol = string.IsNullOrWhiteSpace(protocol) ? "REST / OpenAPI 3.1" : protocol.Trim(),
+            Endpoint = endpoint.Trim(),
+            Visibility = string.IsNullOrWhiteSpace(visibility) ? "Authenticated" : visibility.Trim(),
+            Version = "v1",
+            Description = description.Trim(),
+            Status = "Healthy"
+        };
+
+        DiscoveryCatalog.Insert(0, entry);
+        AddConsoleLog("Discovery", "INFO", $"Registered '{entry.DisplayName}' ({entry.ServiceKey}) in Discovery Catalog.");
+        NotifyChanged();
+        return entry;
+    }
+
+    public void RemoveDiscoveryEntry(string serviceKey)
+    {
+        var entry = DiscoveryCatalog.FirstOrDefault(e => e.ServiceKey == serviceKey);
+        if (entry is null) return;
+
+        DiscoveryCatalog.Remove(entry);
+        AddConsoleLog("Discovery", "WARN", $"Removed '{entry.DisplayName}' from Discovery Catalog.");
+        NotifyChanged();
+    }
+
+    public AccessPolicyRule AddAccessPolicy(string policyName, string role, string scope, string permissions, string effect, string conditionExpression)
+    {
+        var rule = new AccessPolicyRule
+        {
+            Id = $"pol-{Guid.NewGuid().ToString("N")[..6]}",
+            PolicyName = policyName.Trim(),
+            Role = role.Trim(),
+            Scope = scope.Trim(),
+            Permissions = permissions.Trim(),
+            Effect = string.IsNullOrWhiteSpace(effect) ? "Allow" : effect.Trim(),
+            ConditionExpression = conditionExpression.Trim(),
+            Inherited = false,
+            IsEnabled = true
+        };
+
+        AccessPolicies.Insert(0, rule);
+        AddConsoleLog("Policies", "INFO", $"Added access policy '{rule.PolicyName}' for {rule.Role}.");
+        NotifyChanged();
+        return rule;
+    }
+
+    public void ToggleAccessPolicy(string policyId)
+    {
+        var rule = AccessPolicies.FirstOrDefault(p => p.Id == policyId);
+        if (rule is null) return;
+
+        rule.IsEnabled = !rule.IsEnabled;
+        AddConsoleLog("Policies", "INFO", $"Policy '{rule.PolicyName}' is now {(rule.IsEnabled ? "enabled" : "disabled")}.");
+        NotifyChanged();
+    }
+
+    public void RemoveAccessPolicy(string policyId)
+    {
+        var rule = AccessPolicies.FirstOrDefault(p => p.Id == policyId);
+        if (rule is null || rule.Inherited) return;
+
+        AccessPolicies.Remove(rule);
+        AddConsoleLog("Policies", "WARN", $"Deleted project override policy '{rule.PolicyName}'.");
+        NotifyChanged();
+    }
+
+    public ApiIntegrationModel? GetApiIntegration(string id) => ApiIntegrations.FirstOrDefault(a => a.Id == id);
+
+    public ApiIntegrationModel ImportWarehouseApi()
+    {
+        var existing = ApiIntegrations.FirstOrDefault(a => a.Id == "api-warehouse");
+        if (existing is not null)
+        {
+            existing.LastCheckedAt = "Just now";
+            NotifyChanged();
+            return existing;
+        }
+
+        var warehouse = ApiIntegrationCatalogFactory.CreateWarehouseApi();
+        ApiIntegrations.Add(warehouse);
+        if (!DiscoveryCatalog.Any(d => d.ServiceKey == "warehouse-api"))
+        {
+            DiscoveryCatalog.Insert(0, new DiscoveryCatalogEntry
+            {
+                ServiceKey = "warehouse-api",
+                DisplayName = "Warehouse Inventory API",
+                Category = "OpenAPI Integration",
+                Protocol = "REST / OpenAPI 3.1",
+                Endpoint = warehouse.BaseUrl,
+                Visibility = "Authenticated",
+                Version = warehouse.CurrentVersion,
+                Description = warehouse.Description,
+                Status = "Healthy"
+            });
+        }
+        AddConsoleLog("API Sync", "INFO", $"Imported OpenAPI 3.1 spec '{warehouse.Name}' v{warehouse.CurrentVersion} ({warehouse.Operations.Count} operations).");
+        NotifyChanged();
+        return warehouse;
+    }
+
+    public ApiIntegrationModel ImportCustomOpenApi(string name, string version, string baseUrl, string sourceUrl, string authScheme)
+    {
+        var api = ApiIntegrationCatalogFactory.CreateCustomApi(name, version, baseUrl, sourceUrl, authScheme);
+        ApiIntegrations.RemoveAll(a => a.Id == api.Id);
+        ApiIntegrations.Add(api);
+        AddConsoleLog("API Sync", "INFO", $"Imported OpenAPI 3.1 spec '{api.Name}' v{api.CurrentVersion} ({api.Operations.Count} operations).");
+        NotifyChanged();
+        return api;
+    }
+
+    public void RemoveApiIntegration(string integrationId)
+    {
+        var api = GetApiIntegration(integrationId);
+        if (api is null) return;
+        ApiIntegrations.Remove(api);
+        AddConsoleLog("API Sync", "WARN", $"Removed API integration '{api.Name}'.");
+        NotifyChanged();
+    }
+
+    public List<StudioAsset> GenerateAssetsFromApi(string integrationId, IEnumerable<(ApiOperationSpec Operation, AssetKind Kind, string AssetName)> selections)
+    {
+        var api = GetApiIntegration(integrationId);
+        var created = new List<StudioAsset>();
+        if (api is null) return created;
+
+        foreach (var (op, kind, rawName) in selections)
+        {
+            var cleanName = new string(rawName.Where(c => char.IsLetterOrDigit(c) || c == '_' || c == '-').ToArray());
+            if (string.IsNullOrWhiteSpace(cleanName))
+                cleanName = kind == AssetKind.Dcn ? op.DefaultDcnName : op.DefaultUinName;
+
+            var ext = kind == AssetKind.Dcn ? ".dcn" : ".uin";
+            var fileName = $"{cleanName}{ext}";
+            var xml = kind == AssetKind.Dcn
+                ? ApiIntegrationCatalogFactory.GenerateDcnXml(api, op, cleanName)
+                : ApiIntegrationCatalogFactory.GenerateUinXml(api, op, cleanName);
+
+            var existing = Assets.FirstOrDefault(a => string.Equals(a.FileName, fileName, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                existing.XmlContent = xml;
+                if (existing.Lifecycle == AssetLifecycle.Published)
+                {
+                    existing.Lifecycle = AssetLifecycle.Draft;
+                    existing.DraftVersion = IncrementVersion(existing.Version);
+                }
+                existing.ModifiedAt = "Regenerated just now";
+                created.Add(existing);
+            }
+            else
+            {
+                var asset = new StudioAsset
+                {
+                    Id = $"{kind.ToString().ToLowerInvariant()}-{cleanName.ToLowerInvariant()}-{Guid.NewGuid().ToString("N")[..4]}",
+                    Name = cleanName,
+                    Extension = ext,
+                    Kind = kind,
+                    Version = "v1",
+                    DraftVersion = "v1",
+                    Lifecycle = AssetLifecycle.DraftNew,
+                    ModifiedBy = CurrentUserDisplayName,
+                    ModifiedAt = "Generated just now",
+                    Summary = $"Generated from {api.Name} {op.Method} {op.Path}.",
+                    SchemaNamespace = kind == AssetKind.Uin ? "http://schemas.puya.studio/ui/2025/04" : "http://schemas.puya.studio/dcn/2025/04",
+                    XmlContent = xml,
+                    PublishedXmlContent = xml
+                };
+                Assets.Add(asset);
+                created.Add(asset);
+            }
+
+            if (!op.LinkedAssets.Contains(fileName))
+                op.LinkedAssets.Add(fileName);
+        }
+
+        if (created.Count > 0)
+        {
+            AddConsoleLog("CodeGen", "INFO", $"Generated {created.Count} draft asset(s) from {api.Name}: {string.Join(", ", created.Select(a => a.FileName))}.");
+            NotifyChanged();
+        }
+
+        return created;
+    }
+
+    public bool CheckForApiUpdates(string integrationId)
+    {
+        var api = GetApiIntegration(integrationId);
+        if (api is null) return false;
+        api.LastCheckedAt = "Just now";
+        AddConsoleLog("API Sync", "INFO", api.HasPendingUpgrade
+            ? $"Update available for {api.Name}: v{api.CurrentVersion} → v{api.AvailableVersion}."
+            : $"{api.Name} v{api.CurrentVersion} is already up to date.");
+        NotifyChanged();
+        return api.HasPendingUpgrade;
+    }
+
+    public void ResetSupplierApiUpdateState()
+    {
+        var idx = ApiIntegrations.FindIndex(a => a.Id == "api-supplier");
+        var fresh = ApiIntegrationCatalogFactory.CreateSupplierApi(hasPendingUpgrade: true);
+        if (idx >= 0) ApiIntegrations[idx] = fresh;
+        else ApiIntegrations.Insert(0, fresh);
+
+        if (!Problems.Any(p => p.Code == "DCN-204"))
+        {
+            Problems.Insert(0, new WorkbenchProblem
+            {
+                Severity = "Warning",
+                Code = "DCN-204",
+                AssetFile = "SupplierApi.dcn",
+                Line = 4,
+                Message = "OpenAPI source 'Supplier API' has a newer contract (2.4.0 → 2.5.0) ready for review."
+            });
+        }
+        NotifyChanged();
+    }
+
+    public ApiUpgradeSummary? ApplyApiUpgrade(string integrationId)
     {
         var api = ApiIntegrations.FirstOrDefault(a => a.Id == integrationId);
-        if (api is null || !api.HasPendingUpgrade) return;
+        if (api is null) return null;
 
-        api.CurrentVersion = api.AvailableVersion;
+        var fromVersion = api.CurrentVersion;
+        var toVersion = string.IsNullOrWhiteSpace(api.AvailableVersion) ? api.CurrentVersion : api.AvailableVersion;
+
+        var updatedFiles = new List<string>();
+        var skippedFiles = new List<string>();
+
+        foreach (var impact in api.ImpactedAssets)
+        {
+            if (impact.Decision == AssetChangeDecision.Skipped)
+            {
+                skippedFiles.Add(impact.AssetFileName);
+                continue;
+            }
+
+            impact.Decision = AssetChangeDecision.Approved;
+            updatedFiles.Add(impact.AssetFileName);
+
+            var existing = Assets.FirstOrDefault(a => string.Equals(a.FileName, impact.AssetFileName, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                existing.XmlContent = impact.AfterXml;
+                if (existing.Lifecycle == AssetLifecycle.Published)
+                {
+                    existing.Lifecycle = AssetLifecycle.Draft;
+                    existing.DraftVersion = IncrementVersion(existing.Version);
+                }
+                existing.ModifiedAt = $"Synced to {toVersion}";
+            }
+            else
+            {
+                var nameWithoutExt = Path.GetFileNameWithoutExtension(impact.AssetFileName);
+                var ext = Path.GetExtension(impact.AssetFileName);
+                Assets.Add(new StudioAsset
+                {
+                    Id = $"{impact.Kind.ToString().ToLowerInvariant()}-{nameWithoutExt.ToLowerInvariant()}",
+                    Name = nameWithoutExt,
+                    Extension = ext,
+                    Kind = impact.Kind,
+                    Version = "v1",
+                    DraftVersion = "v1",
+                    Lifecycle = AssetLifecycle.DraftNew,
+                    ModifiedBy = CurrentUserDisplayName,
+                    ModifiedAt = $"Updated for {api.Name} {toVersion}",
+                    Summary = impact.Summary,
+                    SchemaNamespace = impact.Kind == AssetKind.Uin ? "http://schemas.puya.studio/ui/2025/04" : "http://schemas.puya.studio/dcn/2025/04",
+                    XmlContent = impact.AfterXml,
+                    PublishedXmlContent = impact.BeforeXml
+                });
+            }
+        }
+
+        api.CurrentVersion = toVersion;
         api.HasPendingUpgrade = false;
+        api.LastCheckedAt = "Just now";
+        api.SpecHash = "sha256:9c20b8...4e11";
+
+        var summary = new ApiUpgradeSummary
+        {
+            IntegrationName = api.Name,
+            FromVersion = fromVersion,
+            ToVersion = toVersion,
+            CompletedAt = DateTime.Now.ToString("HH:mm:ss"),
+            UpdatedAssetFiles = updatedFiles,
+            SkippedAssetFiles = skippedFiles,
+            BreakingChangesResolved = api.Diffs.Count(d => d.ChangeType == ApiDiffChangeType.Breaking)
+        };
+        api.LastUpgradeSummary = summary;
+
         Problems.RemoveAll(p => p.Code == "DCN-204");
-        AddConsoleLog("API Sync", "INFO", $"Upgraded {api.Name} contract to v{api.CurrentVersion}. Updated SupplierApi.dcn schema bindings.");
+        var catEntry = DiscoveryCatalog.FirstOrDefault(d => d.ServiceKey == "supplier-api");
+        if (catEntry is not null)
+        {
+            catEntry.Version = toVersion;
+            catEntry.Status = "Healthy";
+        }
+
+        AddConsoleLog("API Sync", "INFO", $"Upgraded {api.Name} ({fromVersion} → {toVersion}). Updated {updatedFiles.Count} asset(s), skipped {skippedFiles.Count}.");
         NotifyChanged();
+        return summary;
     }
 
     public void AddConsoleLog(string source, string level, string message)
@@ -398,6 +953,7 @@ public sealed class StudioStateService
                 RecentlyOpened = true
             }
         ]);
+
         var orderBpmnXml = """
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -616,10 +1172,24 @@ public sealed class StudioStateService
                 Environment = "Production",
                 Version = "2.8.4",
                 Status = RunnerStatus.Online,
+                ActivationState = RunnerActivationState.Active,
+                PrimaryEndpoint = "https://prod-runner.puya.internal",
+                ApiKeyPrefix = "puya_rk_prod_9f2a",
+                ApiKeyCreatedAt = "14 days ago",
+                PublicKeyFingerprint = "SHA256:9f84:c2a1:4e7b:d011",
+                SyncStatus = "Synced",
+                LastSyncAt = "4 mins ago",
                 ActiveFlows = 42,
                 CpuPercent = 34,
                 MemoryPercent = 58,
-                LastHeartbeat = "1s ago"
+                LastHeartbeat = "1s ago",
+                AssignedProjects = ["Procurement Portal", "Order Management", "Supplier Portal"],
+                SyncHistory =
+                [
+                    new RunnerSyncEvent { Timestamp = "09:34:02", ProjectName = "Procurement Portal", Status = "Synced", AssetsCount = 6, DurationMs = 132, Message = "Extracted published asset pack, manifest.json, and policies.xml." },
+                    new RunnerSyncEvent { Timestamp = "08:15:41", ProjectName = "Order Management", Status = "Synced", AssetsCount = 9, DurationMs = 184, Message = "Published OrderFulfillment v3 synced cleanly." },
+                    new RunnerSyncEvent { Timestamp = "Yesterday", ProjectName = "Supplier Portal", Status = "Synced", AssetsCount = 4, DurationMs = 96, Message = "Scheduled drift check passed with 0 changes." }
+                ]
             },
             new RunnerNodeModel
             {
@@ -629,10 +1199,23 @@ public sealed class StudioStateService
                 Environment = "Staging",
                 Version = "2.8.4",
                 Status = RunnerStatus.Busy,
+                ActivationState = RunnerActivationState.Active,
+                PrimaryEndpoint = "https://staging-runner.puya.internal",
+                ApiKeyPrefix = "puya_rk_stag_4c8e",
+                ApiKeyCreatedAt = "6 days ago",
+                PublicKeyFingerprint = "SHA256:4c8e:7b12:0a91:f334",
+                SyncStatus = "Synced (incl. drafts)",
+                LastSyncAt = "12 mins ago",
                 ActiveFlows = 11,
                 CpuPercent = 67,
                 MemoryPercent = 62,
-                LastHeartbeat = "2s ago"
+                LastHeartbeat = "2s ago",
+                AssignedProjects = ["Procurement Portal", "Order Management"],
+                SyncHistory =
+                [
+                    new RunnerSyncEvent { Timestamp = "09:26:19", ProjectName = "Procurement Portal", Status = "Synced", AssetsCount = 6, DurationMs = 165, Message = "Synced published assets plus 3 provisional draft ZIP versions." },
+                    new RunnerSyncEvent { Timestamp = "07:50:00", ProjectName = "Order Management", Status = "Synced", AssetsCount = 9, DurationMs = 204, Message = "Startup activation & asset sync completed." }
+                ]
             },
             new RunnerNodeModel
             {
@@ -642,66 +1225,27 @@ public sealed class StudioStateService
                 Environment = "Production (DR)",
                 Version = "2.8.3",
                 Status = RunnerStatus.Degraded,
+                ActivationState = RunnerActivationState.Active,
+                PrimaryEndpoint = "https://eu-dr-runner.puya.internal",
+                ApiKeyPrefix = "puya_rk_eudr_71b0",
+                ApiKeyCreatedAt = "31 days ago",
+                PublicKeyFingerprint = "SHA256:71b0:e5d2:88ac:119f",
+                SyncStatus = "Retry Pending",
+                LastSyncAt = "42 mins ago",
                 ActiveFlows = 6,
                 CpuPercent = 19,
                 MemoryPercent = 81,
-                LastHeartbeat = "18s ago"
+                LastHeartbeat = "18s ago",
+                AssignedProjects = ["Procurement Portal", "Water Services"],
+                SyncHistory =
+                [
+                    new RunnerSyncEvent { Timestamp = "08:56:10", ProjectName = "Procurement Portal", Status = "Warning", AssetsCount = 6, DurationMs = 2410, Message = "High memory pressure detected; retained last verified pack." },
+                    new RunnerSyncEvent { Timestamp = "Yesterday", ProjectName = "Water Services", Status = "Synced", AssetsCount = 5, DurationMs = 152, Message = "Disaster recovery mirror synced." }
+                ]
             }
         ]);
 
-        ApiIntegrations.Add(new ApiIntegrationModel
-        {
-            Id = "api-supplier",
-            Name = "Supplier API",
-            BaseUrl = "https://api.suppliers.puya.internal",
-            CurrentVersion = "2.4.0",
-            AvailableVersion = "2.5.0",
-            HasPendingUpgrade = true,
-            SpecFormat = "OpenAPI 3.1",
-            Diffs =
-            [
-                new ApiEndpointDiff
-                {
-                    Method = "POST",
-                    Path = "/suppliers",
-                    ChangeType = ApiDiffChangeType.Modified,
-                    Summary = "Added optional taxRegion field to request schema.",
-                    ImpactedAsset = "SupplierApi.dcn"
-                },
-                new ApiEndpointDiff
-                {
-                    Method = "GET",
-                    Path = "/suppliers/{supplierId}",
-                    ChangeType = ApiDiffChangeType.Modified,
-                    Summary = "Added complianceTier and esgScore response properties.",
-                    ImpactedAsset = "SupplierApi.dcn"
-                },
-                new ApiEndpointDiff
-                {
-                    Method = "PUT",
-                    Path = "/suppliers/{supplierId}",
-                    ChangeType = ApiDiffChangeType.Unchanged,
-                    Summary = "Signature unchanged from 2.4.0.",
-                    ImpactedAsset = "—"
-                },
-                new ApiEndpointDiff
-                {
-                    Method = "GET",
-                    Path = "/suppliers/{supplierId}/rating",
-                    ChangeType = ApiDiffChangeType.Added,
-                    Summary = "New real-time supplier reliability & SLA rating endpoint.",
-                    ImpactedAsset = "OrderFulfillment.bpmn"
-                },
-                new ApiEndpointDiff
-                {
-                    Method = "DELETE",
-                    Path = "/suppliers/{supplierId}/legacy-contact",
-                    ChangeType = ApiDiffChangeType.Breaking,
-                    Summary = "Removed deprecated legacy-contact endpoint (migrate to /contacts).",
-                    ImpactedAsset = "None in current project"
-                }
-            ]
-        });
+        ApiIntegrations.Add(ApiIntegrationCatalogFactory.CreateSupplierApi(hasPendingUpgrade: true));
 
         Problems.AddRange(
         [
@@ -740,16 +1284,174 @@ public sealed class StudioStateService
 
         AccessPolicies.AddRange(
         [
-            new AccessPolicyRule { Role = "Studio Architects", Scope = "All Project Assets", Permissions = "Read, Write, Publish, Manage Runners", Inherited = false },
-            new AccessPolicyRule { Role = "Procurement Buyers", Scope = "Flows & Runtime Forms", Permissions = "Execute Flows, Submit Forms", Inherited = false },
-            new AccessPolicyRule { Role = "Finance Auditors", Scope = "Audit Logs & Published Versions", Permissions = "Read-Only", Inherited = true }
+            new AccessPolicyRule
+            {
+                Id = "pol-architects",
+                PolicyName = "Studio Architects Full Access",
+                Role = "Studio Architects",
+                Scope = "All Project Assets",
+                Permissions = "Read, Write, Publish, Manage Runners",
+                Effect = "Allow",
+                ConditionExpression = "user.role in ['architect', 'owner']",
+                Inherited = false,
+                IsEnabled = true
+            },
+            new AccessPolicyRule
+            {
+                Id = "pol-buyers",
+                PolicyName = "Procurement Buyers Runtime",
+                Role = "Procurement Buyers",
+                Scope = "Flows & Runtime Forms",
+                Permissions = "Execute Flows, Submit Forms",
+                Effect = "Allow",
+                ConditionExpression = "claim.department == 'Procurement'",
+                Inherited = false,
+                IsEnabled = true
+            },
+            new AccessPolicyRule
+            {
+                Id = "pol-vp-threshold",
+                PolicyName = "High-Value PO Approval Gate",
+                Role = "VP Finance",
+                Scope = "OrderFulfillment.bpmn#Task_VPApproval",
+                Permissions = "Claim Task, Approve, Reject",
+                Effect = "Allow",
+                ConditionExpression = "data.EstimatedTotal > 25000",
+                Inherited = false,
+                IsEnabled = true
+            },
+            new AccessPolicyRule
+            {
+                Id = "pol-auditors",
+                PolicyName = "Finance Auditors Read-Only",
+                Role = "Finance Auditors",
+                Scope = "Audit Logs & Published Versions",
+                Permissions = "Read-Only",
+                Effect = "Allow",
+                ConditionExpression = "tenant.complianceAudit == true",
+                Inherited = true,
+                IsEnabled = true
+            }
         ]);
 
         DiscoveryCatalog.AddRange(
         [
-            new DiscoveryCatalogEntry { ServiceKey = "supplier-api", DisplayName = "Supplier Directory API", Protocol = "REST / OpenAPI 3.1", Endpoint = "https://api.suppliers.puya.internal", Status = "Update 2.5.0" },
-            new DiscoveryCatalogEntry { ServiceKey = "erp-inventory", DisplayName = "ERP Inventory SQL Cluster", Protocol = "TDS / SQL Server", Endpoint = "sql-erp-01.corp.internal:1433", Status = "Healthy" },
-            new DiscoveryCatalogEntry { ServiceKey = "notify-bus", DisplayName = "Enterprise Notification Bus", Protocol = "Webhook / CloudEvents", Endpoint = "https://events.puya.internal/hooks", Status = "Healthy" }
+            new DiscoveryCatalogEntry
+            {
+                ServiceKey = "supplier-api",
+                DisplayName = "Supplier Directory API",
+                Category = "OpenAPI Integration",
+                Protocol = "REST / OpenAPI 3.1",
+                Endpoint = "https://api.suppliers.puya.internal",
+                Visibility = "Authenticated",
+                Version = "2.4.0",
+                Description = "Vendor onboarding, compliance tier lookup, and SLA ratings.",
+                Status = "Update 2.5.0"
+            },
+            new DiscoveryCatalogEntry
+            {
+                ServiceKey = "erp-inventory",
+                DisplayName = "ERP Inventory SQL Cluster",
+                Category = "Data Source",
+                Protocol = "TDS / SQL Server",
+                Endpoint = "sql-erp-01.corp.internal:1433",
+                Visibility = "Runner Internal",
+                Version = "v3",
+                Description = "Stock reservation stored procedures and warehouse availability.",
+                Status = "Healthy"
+            },
+            new DiscoveryCatalogEntry
+            {
+                ServiceKey = "notify-bus",
+                DisplayName = "Enterprise Notification Bus",
+                Category = "Messaging",
+                Protocol = "Webhook / CloudEvents",
+                Endpoint = "https://events.puya.internal/hooks",
+                Visibility = "Authenticated",
+                Version = "v2",
+                Description = "Asynchronous email, Slack, and approval escalation notifications.",
+                Status = "Healthy"
+            },
+            new DiscoveryCatalogEntry
+            {
+                ServiceKey = "order-portal-program",
+                DisplayName = "Purchase Request Intake",
+                Category = "Published Program",
+                Protocol = "PuyaStudio Runner UI",
+                Endpoint = "/programs/procurement-portal/purchase-request",
+                Visibility = "Role-Scoped",
+                Version = "v1",
+                Description = "Discoverable end-user entry point for initiating purchase requests.",
+                Status = "Healthy"
+            }
+        ]);
+
+        Contributors.AddRange(
+        [
+            new ProjectContributorModel
+            {
+                Id = "contrib-1",
+                DisplayName = "A. Rahimi",
+                Email = "a.rahimi@puyastudio.dev",
+                Role = ContributorRole.Owner,
+                Department = "Platform Architecture",
+                JoinedAt = "8 months ago",
+                LastActive = "Online now"
+            },
+            new ProjectContributorModel
+            {
+                Id = "contrib-2",
+                DisplayName = "Sara Karimi",
+                Email = "s.karimi@puyastudio.dev",
+                Role = ContributorRole.Editor,
+                Department = "Process Engineering",
+                JoinedAt = "5 months ago",
+                LastActive = "14m ago"
+            },
+            new ProjectContributorModel
+            {
+                Id = "contrib-3",
+                DisplayName = "Ali Mansouri",
+                Email = "a.mansouri@puyastudio.dev",
+                Role = ContributorRole.Editor,
+                Department = "Integration & APIs",
+                JoinedAt = "3 months ago",
+                LastActive = "2h ago"
+            },
+            new ProjectContributorModel
+            {
+                Id = "contrib-4",
+                DisplayName = "Nadia Farhadi",
+                Email = "n.farhadi@puyastudio.dev",
+                Role = ContributorRole.Viewer,
+                Department = "Finance Compliance",
+                JoinedAt = "1 month ago",
+                LastActive = "Yesterday"
+            }
+        ]);
+
+        Invitations.AddRange(
+        [
+            new ProjectInvitationModel
+            {
+                Id = "inv-01",
+                Email = "m.hosseini@puyastudio.dev",
+                Role = ContributorRole.Editor,
+                Status = InvitationStatus.Pending,
+                InvitedBy = "A. Rahimi",
+                SentAt = "2 hours ago",
+                ExpiresIn = "6 days"
+            },
+            new ProjectInvitationModel
+            {
+                Id = "inv-02",
+                Email = "audit.external@partner.io",
+                Role = ContributorRole.Viewer,
+                Status = InvitationStatus.Expired,
+                InvitedBy = "Sara Karimi",
+                SentAt = "9 days ago",
+                ExpiresIn = "Expired"
+            }
         ]);
     }
 }

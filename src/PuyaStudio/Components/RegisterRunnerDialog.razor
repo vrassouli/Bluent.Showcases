@@ -20,6 +20,17 @@
         </SelectField>
     </div>
 
+    <div class="ps-form-field">
+        <Label Text="Primary Endpoint (Optional)" />
+        <TextField @bind-Value="_primaryEndpoint" Style="width: 100%;" Placeholder="https://runner.corp.internal or http://localhost:5100" />
+        <span class="ps-muted" style="font-size: 11.5px;">HTTPS required for network endpoints. HTTP allowed only for loopback addresses.</span>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_validationError))
+    {
+        <MessageBar Intent="MessageBarIntent.Error" Title="Invalid Endpoint">@_validationError</MessageBar>
+    }
+
     <div class="ps-dialog-actions">
         <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
         <Button Text="Register Runner"
@@ -35,11 +46,30 @@
     private string _name = "AP-South Edge Runner";
     private string _region = "ap-southeast-1";
     private string _environment = "Staging";
+    private string _primaryEndpoint = "https://ap-edge-runner.puya.internal";
+    private string? _validationError;
 
     private void Register()
     {
+        _validationError = null;
         if (string.IsNullOrWhiteSpace(_name)) return;
-        var runner = StudioState.RegisterRunner(_name, _region, _environment);
+
+        var trimmedEndpoint = _primaryEndpoint.Trim();
+        if (!string.IsNullOrEmpty(trimmedEndpoint))
+        {
+            if (!Uri.TryCreate(trimmedEndpoint, UriKind.Absolute, out var uri) ||
+                !string.IsNullOrEmpty(uri.UserInfo) ||
+                !string.IsNullOrEmpty(uri.Query) ||
+                !string.IsNullOrEmpty(uri.Fragment) ||
+                !(string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+                  (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) && uri.IsLoopback)))
+            {
+                _validationError = "Use an absolute HTTPS URL (or HTTP loopback) without credentials, query strings, or fragments.";
+                return;
+            }
+        }
+
+        var runner = StudioState.RegisterRunner(_name, _region, _environment, trimmedEndpoint);
         Dialog?.Close(runner);
     }
 }

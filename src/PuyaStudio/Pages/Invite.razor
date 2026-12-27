@@ -1,0 +1,34 @@
+@page "/invite"
+@page "/invite/{InitialState}"
+@inject StudioStateService StudioState
+@inject NavigationManager Navigation
+
+<PageTitle>PuyaStudio — Project Invitation</PageTitle>
+
+<InvitationFlowView OnOpenProject="HandleOpenProject"
+                    OnReturnToProjects="HandleReturnToProjects" />
+
+@code {
+    [Parameter] public string? InitialState { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrWhiteSpace(InitialState) &&
+            Enum.TryParse<InvitationFlowState>(InitialState.Replace("-", string.Empty), ignoreCase: true, out var parsed))
+        {
+            StudioState.SetInvitationFlowState(parsed);
+        }
+    }
+
+    private void HandleOpenProject(StudioProjectModel project)
+    {
+        StudioState.OpenProject(project);
+        Navigation.NavigateTo("./");
+    }
+
+    private void HandleReturnToProjects()
+    {
+        StudioState.NavigateToSection(StudioAppSection.Projects);
+        Navigation.NavigateTo("./");
+    }
+}

@@ -4,68 +4,387 @@
 @inject IDialogService DialogService
 @inject IToastService ToastService
 
-<div class="ps-doc-root">
-    <div class="ps-doc-header">
-        <div class="ps-doc-header-left">
-            <Icon Value="@FluentIcons.Server" />
-            <div>
-                <h2 class="ps-doc-title">Execution Runners</h2>
-                <div class="ps-doc-subtitle">@StudioState.OnlineRunnerCount of @StudioState.Runners.Count runners healthy · @StudioState.Runners.Sum(r => r.ActiveFlows) active flows</div>
-            </div>
-        </div>
-        <Button Size="ButtonSize.Small"
-                Appearance="ButtonAppearance.Primary"
-                Icon="@FluentIcons.Add"
-                Text="Register Runner"
-                OnClick="OpenRegisterDialog" />
-    </div>
-
-    <div class="ps-doc-body">
-        <div class="ps-card" style="padding: 0; overflow: hidden;">
-            <DataGrid @ref="_grid"
-                      TItem="RunnerNodeModel"
-                      ItemsProvider="LoadRunners"
-                      RowSize="42">
-                <Columns>
-                    <DataGridColumn TItem="RunnerNodeModel" Header="Runner Name" Field="r => r.Name" Width="200" />
-                    <DataGridColumn TItem="RunnerNodeModel" Header="Region" Field="r => r.Region" Width="120" />
-                    <DataGridColumn TItem="RunnerNodeModel" Header="Environment" Field="r => r.Environment" Width="140" />
-                    <DataGridColumn TItem="RunnerNodeModel" Header="Status" Width="115">
-                        <Badge Text="@context.Status.ToString()"
-                               Color="@GetStatusColor(context.Status)"
+@if (StudioState.SelectedRunner is { } runner)
+{
+    <div class="ps-doc-root">
+        <div class="ps-doc-header">
+            <div class="ps-doc-header-left">
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Subtle"
+                        Icon="@FluentIcons.ArrowLeft"
+                        Text="Runners"
+                        OnClick="BackToList" />
+                <span class="ps-topbar-sep" aria-hidden="true">|</span>
+                <Icon Value="@FluentIcons.Server" />
+                <div>
+                    <div class="ps-row-gap" style="gap: 8px;">
+                        <h2 class="ps-doc-title">@runner.Name</h2>
+                        <Badge Text="@runner.Status.ToString()"
+                               Color="@GetStatusColor(runner.Status)"
                                Appearance="BadgeAppearance.Tint"
                                Size="BadgeSize.Small" />
-                    </DataGridColumn>
-                    <DataGridColumn TItem="RunnerNodeModel" Header="Active Flows" Field="r => r.ActiveFlows" Width="110" />
-                    <DataGridColumn TItem="RunnerNodeModel" Header="CPU / Mem" Width="120">
-                        <span class="ps-mono" style="font-size: 12px;">@context.CpuPercent% / @context.MemoryPercent%</span>
-                    </DataGridColumn>
-                    <DataGridColumn TItem="RunnerNodeModel" Header="Heartbeat" Field="r => r.LastHeartbeat" Width="120" />
-                    <DataGridColumn TItem="RunnerNodeModel" Header="Action" Width="110">
+                        <Badge Text="@runner.Environment"
+                               Color="@(runner.Environment.StartsWith("Production", StringComparison.OrdinalIgnoreCase) ? BadgeColor.Brand : BadgeColor.Subtle)"
+                               Appearance="BadgeAppearance.Tint"
+                               Size="BadgeSize.Small" />
+                    </div>
+                    <div class="ps-doc-subtitle">
+                        <span class="ps-mono">@runner.Id</span> · @runner.Region · v@runner.Version · Heartbeat @runner.LastHeartbeat
+                    </div>
+                </div>
+            </div>
+
+            <div class="ps-row-gap">
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Outline"
+                        Icon="@FluentIcons.ArrowSync"
+                        Text="Re-sync Assets"
+                        OnClick="@(() => TriggerSync(runner))" />
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Outline"
+                        Text="@(runner.Status == RunnerStatus.Offline ? "Resume Runner" : "Pause Runner")"
+                        OnClick="@(() => ToggleRunner(runner))" />
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Subtle"
+                        Icon="@FluentIcons.Delete"
+                        Text="Remove"
+                        OnClick="@(() => DeleteRunner(runner))" />
+            </div>
+        </div>
+
+        <div class="ps-doc-body">
+            @if (!string.IsNullOrWhiteSpace(_newlyRotatedKey))
+            {
+                <div style="margin-bottom: 14px;">
+                    <MessageBar Intent="MessageBarIntent.Warning" Title="New Runner API Key Generated (Shown Once)">
+                        Copy this credential now and update the runner host configuration:
+                        <span class="ps-mono" style="font-weight: 600; margin-left: 6px;">@_newlyRotatedKey</span>
+                    </MessageBar>
+                </div>
+            }
+
+            <div class="ps-kpi-grid">
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Activation State</div>
+                    <div class="ps-kpi-value" style="font-size: 18px;">@FormatActivation(runner.ActivationState)</div>
+                    <div class="ps-kpi-sub">Signed request trust active</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Active Flows</div>
+                    <div class="ps-kpi-value">@runner.ActiveFlows</div>
+                    <div class="ps-kpi-sub">Across @runner.AssignedProjects.Count assigned project(s)</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">CPU / Memory</div>
+                    <div class="ps-kpi-value">@runner.CpuPercent% / @runner.MemoryPercent%</div>
+                    <div class="ps-kpi-sub">Host telemetry · v@runner.Version</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Asset Sync</div>
+                    <div class="ps-kpi-value" style="font-size: 18px;">@runner.SyncStatus</div>
+                    <div class="ps-kpi-sub">Last sync: @runner.LastSyncAt</div>
+                </div>
+            </div>
+
+            <div class="ps-detail-grid">
+                <section class="ps-card">
+                    <div class="ps-card-title">
+                        <span>Primary Endpoint Registry</span>
+                        <Badge Text="Transport Destination" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                    </div>
+                    <p class="ps-muted" style="font-size: 12.5px; margin: 0 0 12px; line-height: 1.45;">
+                        Browser-reachable endpoint used for delegated design-time test execution. HTTPS is required for network hosts; HTTP is permitted only for loopback addresses.
+                    </p>
+                    <div class="ps-row-gap" style="align-items: flex-end;">
+                        <div class="ps-form-field" style="flex: 1;">
+                            <Label Text="Primary Endpoint URL" />
+                            <TextField @bind-Value="_endpointDraft"
+                                       Style="width: 100%;"
+                                       Placeholder="https://runner.corp.internal" />
+                        </div>
+                        <Button Appearance="ButtonAppearance.Primary"
+                                Size="ButtonSize.Small"
+                                Text="Save Endpoint"
+                                OnClick="@(() => SaveEndpoint(runner))" />
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(_endpointError))
+                    {
+                        <div style="margin-top: 10px;">
+                            <MessageBar Intent="MessageBarIntent.Error" Title="Validation Failed">@_endpointError</MessageBar>
+                        </div>
+                    }
+                </section>
+
+                <section class="ps-card">
+                    <div class="ps-card-title">
+                        <span>Activation &amp; Signing Credentials</span>
                         <Button Size="ButtonSize.Small"
-                                Appearance="ButtonAppearance.Subtle"
-                                Text="@(context.Status == RunnerStatus.Offline ? "Resume" : "Pause")"
-                                OnClick="@(() => ToggleRunner(context))" />
-                    </DataGridColumn>
-                </Columns>
-            </DataGrid>
+                                Appearance="ButtonAppearance.Outline"
+                                Icon="@FluentIcons.Key"
+                                Text="Rotate API Key"
+                                OnClick="@(() => RotateKey(runner))" />
+                    </div>
+                    <div class="ps-kv-list">
+                        <div class="ps-kv-row">
+                            <span class="ps-muted">API Key Prefix</span>
+                            <span class="ps-mono" style="font-weight: 600;">@runner.ApiKeyPrefix••••••••</span>
+                        </div>
+                        <div class="ps-kv-row">
+                            <span class="ps-muted">Issued</span>
+                            <span>@runner.ApiKeyCreatedAt</span>
+                        </div>
+                        <div class="ps-kv-row">
+                            <span class="ps-muted">Public Key Fingerprint</span>
+                            <span class="ps-mono" style="font-size: 11.5px;">@runner.PublicKeyFingerprint</span>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <section class="ps-card" style="margin-top: 16px;">
+                <div class="ps-card-title">
+                    <span>Assigned Projects (@runner.AssignedProjects.Count)</span>
+                    <span class="ps-muted" style="font-size: 11.5px; font-weight: 400;">Toggle which projects sync asset packs to this runner</span>
+                </div>
+                <div class="ps-chip-grid">
+                    @foreach (var project in StudioState.Projects)
+                    {
+                        var isAssigned = runner.AssignedProjects.Contains(project.Name);
+                        var capturedProjectName = project.Name;
+                        <button type="button"
+                                class="ps-assign-pill @(isAssigned ? "assigned" : "")"
+                                @onclick="@(() => ToggleAssignment(runner, capturedProjectName))">
+                            <Icon Value="@(isAssigned ? FluentIcons.CheckmarkCircle : FluentIcons.Circle)" />
+                            <span style="font-weight: 600;">@project.Name</span>
+                            <span class="ps-mono ps-muted" style="font-size: 11px;">@project.Slug</span>
+                        </button>
+                    }
+                </div>
+            </section>
+
+            <section class="ps-card" style="margin-top: 16px;">
+                <div class="ps-card-title">
+                    <span>Asset Sync History</span>
+                    <span class="ps-muted" style="font-size: 11.5px; font-weight: 400;">Sequential ZIP pack extraction · .runner/projects</span>
+                </div>
+                @if (runner.SyncHistory.Count == 0)
+                {
+                    <div class="ps-muted" style="font-size: 12.5px; padding: 8px 0;">No sync events recorded yet.</div>
+                }
+                else
+                {
+                    @foreach (var ev in runner.SyncHistory)
+                    {
+                        <div class="ps-diff-row">
+                            <div style="min-width: 0;">
+                                <div class="ps-row-gap">
+                                    <span class="ps-mono ps-muted" style="font-size: 11.5px;">@ev.Timestamp</span>
+                                    <strong>@ev.ProjectName</strong>
+                                    <Badge Text="@ev.Status"
+                                           Color="@(ev.Status == "Synced" ? BadgeColor.Success : ev.Status == "Warning" ? BadgeColor.Warning : BadgeColor.Informative)"
+                                           Appearance="BadgeAppearance.Tint"
+                                           Size="BadgeSize.ExtraSmall" />
+                                </div>
+                                <div class="ps-muted" style="font-size: 12px; margin-top: 3px;">@ev.Message</div>
+                            </div>
+                            <div class="ps-mono ps-muted" style="font-size: 11.5px; white-space: nowrap;">
+                                @ev.AssetsCount assets · @(ev.DurationMs > 0 ? $"{ev.DurationMs}ms" : "pending")
+                            </div>
+                        </div>
+                    }
+                }
+            </section>
         </div>
     </div>
-</div>
+}
+else if (StudioState.Runners.Count == 0 || _previewEmptyState)
+{
+    <div class="ps-home-empty">
+        <div class="ps-home-empty-card">
+            <div class="ps-home-empty-icon" aria-hidden="true">
+                <Icon Value="@FluentIcons.Server" />
+            </div>
+            <h2 class="ps-home-empty-title">No execution runners registered</h2>
+            <p class="ps-home-empty-desc">
+                Register a PuyaStudio Runner to deploy published BPMN workflows, render UIN forms, and execute Data Connectors in your environment.
+            </p>
+            <div class="ps-row-gap" style="justify-content: center;">
+                <Button Text="Register Runner"
+                        Icon="@FluentIcons.Add"
+                        Appearance="ButtonAppearance.Primary"
+                        OnClick="OpenRegisterDialog" />
+                @if (_previewEmptyState && StudioState.Runners.Count > 0)
+                {
+                    <Button Text="Back to Runners"
+                            Appearance="ButtonAppearance.Subtle"
+                            OnClick="@(() => _previewEmptyState = false)" />
+                }
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="ps-doc-root">
+        <div class="ps-doc-header">
+            <div class="ps-doc-header-left">
+                <Icon Value="@FluentIcons.Server" />
+                <div>
+                    <h2 class="ps-doc-title">Execution Runners</h2>
+                    <div class="ps-doc-subtitle">@StudioState.OnlineRunnerCount of @StudioState.Runners.Count runners healthy · @StudioState.Runners.Sum(r => r.ActiveFlows) active flows</div>
+                </div>
+            </div>
+            <div class="ps-row-gap">
+                <TextField @bind-Value="_searchQuery"
+                           Placeholder="Filter runners..."
+                           BindValueEvent="BindValueEvent.OnInput"
+                           Style="width: 200px;" />
+                <SelectField @bind-Value="_envFilter" Style="width: 150px;">
+                    <option value="all">All Environments</option>
+                    <option value="Production">Production</option>
+                    <option value="Staging">Staging</option>
+                    <option value="Development">Development</option>
+                </SelectField>
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Subtle"
+                        Text="Empty State"
+                        Tooltip="Preview Runners empty state"
+                        OnClick="@(() => _previewEmptyState = true)" />
+                <Button Size="ButtonSize.Small"
+                        Appearance="ButtonAppearance.Primary"
+                        Icon="@FluentIcons.Add"
+                        Text="Register Runner"
+                        OnClick="OpenRegisterDialog" />
+            </div>
+        </div>
+
+        <div class="ps-doc-body">
+            <div class="ps-kpi-grid" style="margin-bottom: 16px;">
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Total Runners</div>
+                    <div class="ps-kpi-value">@StudioState.Runners.Count</div>
+                    <div class="ps-kpi-sub">@StudioState.OnlineRunnerCount healthy / active</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Live Flow Instances</div>
+                    <div class="ps-kpi-value">@StudioState.Runners.Sum(r => r.ActiveFlows)</div>
+                    <div class="ps-kpi-sub">Executing across all pools</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Degraded / Offline</div>
+                    <div class="ps-kpi-value">@StudioState.Runners.Count(r => r.Status is RunnerStatus.Degraded or RunnerStatus.Offline)</div>
+                    <div class="ps-kpi-sub">Requires operator attention</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Pending Activation</div>
+                    <div class="ps-kpi-value">@StudioState.Runners.Count(r => r.ActivationState == RunnerActivationState.PendingActivation)</div>
+                    <div class="ps-kpi-sub">Awaiting initial handshake</div>
+                </div>
+            </div>
+
+            <div class="ps-projects-table-wrap">
+                <table class="ps-projects-table">
+                    <thead>
+                        <tr>
+                            <th>Runner</th>
+                            <th>Environment</th>
+                            <th>Status</th>
+                            <th>Sync</th>
+                            <th>Active Flows</th>
+                            <th>CPU / Mem</th>
+                            <th>Heartbeat</th>
+                            <th style="text-align: right;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in FilteredRunners)
+                        {
+                            var captured = item;
+                            <tr style="cursor: pointer;" @onclick="@(() => OpenDetails(captured))">
+                                <td>
+                                    <div style="font-weight: 600;">@captured.Name</div>
+                                    <div class="ps-mono ps-muted" style="font-size: 11.5px;">
+                                        @captured.Region · @(string.IsNullOrWhiteSpace(captured.PrimaryEndpoint) ? "No endpoint" : captured.PrimaryEndpoint)
+                                    </div>
+                                </td>
+                                <td>@captured.Environment</td>
+                                <td>
+                                    <Badge Text="@captured.Status.ToString()"
+                                           Color="@GetStatusColor(captured.Status)"
+                                           Appearance="BadgeAppearance.Tint"
+                                           Size="BadgeSize.Small" />
+                                </td>
+                                <td>
+                                    <div style="font-size: 12.5px;">@captured.SyncStatus</div>
+                                    <div class="ps-muted" style="font-size: 11px;">@captured.LastSyncAt</div>
+                                </td>
+                                <td>@captured.ActiveFlows</td>
+                                <td>
+                                    <span class="ps-mono" style="font-size: 12px;">@captured.CpuPercent% / @captured.MemoryPercent%</span>
+                                </td>
+                                <td>@captured.LastHeartbeat</td>
+                                <td style="text-align: right;" @onclick:stopPropagation="true">
+                                    <div class="ps-row-gap" style="justify-content: flex-end;">
+                                        <Button Size="ButtonSize.Small"
+                                                Appearance="ButtonAppearance.Subtle"
+                                                Text="Details"
+                                                OnClick="@(() => OpenDetails(captured))" />
+                                        <Button Size="ButtonSize.Small"
+                                                Appearance="ButtonAppearance.Subtle"
+                                                Text="@(captured.Status == RunnerStatus.Offline ? "Resume" : "Pause")"
+                                                OnClick="@(() => ToggleRunner(captured))" />
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
 
 @code {
     [Parameter] public CommandManager CommandManager { get; set; } = default!;
 
-    private DataGrid<RunnerNodeModel>? _grid;
+    private bool _previewEmptyState;
+    private string _searchQuery = string.Empty;
+    private string _envFilter = "all";
+    private string _endpointDraft = string.Empty;
+    private string? _endpointError;
+    private string? _newlyRotatedKey;
+    private string? _syncedRunnerId;
 
-    public string Title => "Runners";
+    public string Title => StudioState.SelectedRunner is { } r ? $"Runner · {r.Name}" : "Runners";
     public IconDefinition Icon => FluentIcons.Server;
     public List<DocumentToolbarItem> Items { get; } = [];
     public bool HasChanges => false;
 
+    private IEnumerable<RunnerNodeModel> FilteredRunners
+    {
+        get
+        {
+            var query = StudioState.Runners.AsEnumerable();
+            if (_envFilter != "all")
+            {
+                query = query.Where(r => r.Environment.Contains(_envFilter, StringComparison.OrdinalIgnoreCase));
+            }
+            if (!string.IsNullOrWhiteSpace(_searchQuery))
+            {
+                var q = _searchQuery.Trim();
+                query = query.Where(r =>
+                    r.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    r.Region.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    r.PrimaryEndpoint.Contains(q, StringComparison.OrdinalIgnoreCase));
+            }
+            return query;
+        }
+    }
+
     protected override void OnInitialized()
     {
         StudioState.StateChanged += HandleStateChanged;
+        SyncEndpointDraft();
     }
 
     public void OnActivated()
@@ -76,10 +395,38 @@
 
     public void OnDeactivated() { }
 
-    private ValueTask<ItemsProviderResult<RunnerNodeModel>> LoadRunners(ItemsProviderRequest request)
+    private void SyncEndpointDraft()
     {
-        var items = StudioState.Runners.Skip(request.StartIndex).Take(request.Count).ToList();
-        return ValueTask.FromResult(new ItemsProviderResult<RunnerNodeModel>(items, StudioState.Runners.Count));
+        var current = StudioState.SelectedRunner;
+        if (current is not null && current.Id != _syncedRunnerId)
+        {
+            _syncedRunnerId = current.Id;
+            _endpointDraft = current.PrimaryEndpoint;
+            _endpointError = null;
+            _newlyRotatedKey = null;
+        }
+        else if (current is null)
+        {
+            _syncedRunnerId = null;
+            _newlyRotatedKey = null;
+            _endpointError = null;
+        }
+    }
+
+    private void OpenDetails(RunnerNodeModel runner)
+    {
+        _endpointDraft = runner.PrimaryEndpoint;
+        _endpointError = null;
+        _newlyRotatedKey = null;
+        _syncedRunnerId = runner.Id;
+        StudioState.SelectRunner(runner.Id);
+    }
+
+    private void BackToList()
+    {
+        _newlyRotatedKey = null;
+        _endpointError = null;
+        StudioState.SelectRunner(null);
     }
 
     private async Task OpenRegisterDialog()
@@ -87,16 +434,62 @@
         var result = await DialogService.ShowAsync<RegisterRunnerDialog>("Register Execution Runner");
         if (result is RunnerNodeModel runner)
         {
-            ToastService.ShowSuccess("Runner Registered", $"'{runner.Name}' is now online in {runner.Region}.");
-            if (_grid is not null) await _grid.RefreshAsync();
+            _previewEmptyState = false;
+            ToastService.ShowSuccess("Runner Registered", $"'{runner.Name}' registered in {runner.Region} (Pending Activation).");
+            OpenDetails(runner);
         }
     }
 
-    private async Task ToggleRunner(RunnerNodeModel runner)
+    private void ToggleRunner(RunnerNodeModel runner)
     {
         StudioState.ToggleRunnerStatus(runner.Id);
-        if (_grid is not null) await _grid.RefreshAsync();
+        ToastService.ShowInfo("Runner Status", $"'{runner.Name}' is now {runner.Status}.");
     }
+
+    private void SaveEndpoint(RunnerNodeModel runner)
+    {
+        var (success, error) = StudioState.UpdateRunnerEndpoint(runner.Id, _endpointDraft);
+        if (!success)
+        {
+            _endpointError = error;
+            return;
+        }
+
+        _endpointError = null;
+        ToastService.ShowSuccess("Endpoint Saved", string.IsNullOrWhiteSpace(runner.PrimaryEndpoint)
+            ? $"Cleared primary endpoint for {runner.Name}."
+            : $"Updated endpoint to {runner.PrimaryEndpoint}.");
+    }
+
+    private void RotateKey(RunnerNodeModel runner)
+    {
+        _newlyRotatedKey = StudioState.RotateRunnerApiKey(runner.Id);
+        ToastService.ShowWarning("API Key Rotated", $"Previous key for '{runner.Name}' has been invalidated.");
+    }
+
+    private void TriggerSync(RunnerNodeModel runner)
+    {
+        StudioState.TriggerRunnerSync(runner.Id);
+        ToastService.ShowSuccess("Assets Synced", $"Re-synced published packs to '{runner.Name}'.");
+    }
+
+    private void ToggleAssignment(RunnerNodeModel runner, string projectName)
+    {
+        StudioState.ToggleRunnerProjectAssignment(runner.Id, projectName);
+    }
+
+    private void DeleteRunner(RunnerNodeModel runner)
+    {
+        StudioState.DeleteRunner(runner.Id);
+        ToastService.ShowWarning("Runner Removed", $"Removed '{runner.Name}' from runner registry.");
+    }
+
+    private static string FormatActivation(RunnerActivationState state) => state switch
+    {
+        RunnerActivationState.PendingActivation => "Pending Activation",
+        RunnerActivationState.Revoked => "Revoked",
+        _ => "Active"
+    };
 
     private static BadgeColor GetStatusColor(RunnerStatus status) => status switch
     {
@@ -106,13 +499,10 @@
         _ => BadgeColor.Danger
     };
 
-    private async void HandleStateChanged()
+    private void HandleStateChanged()
     {
-        if (_grid is not null)
-        {
-            try { await _grid.RefreshAsync(); } catch { }
-        }
-        await InvokeAsync(StateHasChanged);
+        SyncEndpointDraft();
+        InvokeAsync(StateHasChanged);
     }
 
     public void Dispose()

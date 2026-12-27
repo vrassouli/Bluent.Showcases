@@ -1,0 +1,78 @@
+@inject StudioStateService StudioState
+
+<div class="ps-dialog-form">
+    <div class="ps-form-field">
+        <Label Text="Display Name" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_displayName" Style="width: 100%;" Placeholder="e.g. Warehouse Inventory API" />
+    </div>
+
+    <div class="ps-form-field">
+        <Label Text="Service Key" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_serviceKey" Style="width: 100%;" Placeholder="e.g. warehouse-api" />
+    </div>
+
+    <div class="ps-form-grid">
+        <div class="ps-form-field">
+            <Label Text="Category" />
+            <SelectField @bind-Value="_category" Style="width: 100%;">
+                <option value="OpenAPI Integration">OpenAPI Integration</option>
+                <option value="Data Source">Data Source</option>
+                <option value="Messaging">Messaging</option>
+                <option value="Published Program">Published Program</option>
+            </SelectField>
+        </div>
+        <div class="ps-form-field">
+            <Label Text="Visibility" />
+            <SelectField @bind-Value="_visibility" Style="width: 100%;">
+                <option value="Authenticated">Authenticated</option>
+                <option value="Role-Scoped">Role-Scoped</option>
+                <option value="Runner Internal">Runner Internal</option>
+                <option value="Public">Public</option>
+            </SelectField>
+        </div>
+    </div>
+
+    <div class="ps-form-field">
+        <Label Text="Protocol" />
+        <TextField @bind-Value="_protocol" Style="width: 100%;" Placeholder="REST / OpenAPI 3.1" />
+    </div>
+
+    <div class="ps-form-field">
+        <Label Text="Endpoint" Required="LabelRequiredState.Required" />
+        <TextField @bind-Value="_endpoint" Style="width: 100%;" Placeholder="https://api.warehouse.puya.internal" />
+    </div>
+
+    <div class="ps-form-field">
+        <Label Text="Description" />
+        <TextField @bind-Value="_description" Style="width: 100%;" Placeholder="Brief summary of exposed operations or program scope" />
+    </div>
+
+    <div class="ps-dialog-actions">
+        <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
+        <Button Text="Register Entry"
+                Appearance="ButtonAppearance.Primary"
+                disabled="@(string.IsNullOrWhiteSpace(_displayName) || string.IsNullOrWhiteSpace(_serviceKey) || string.IsNullOrWhiteSpace(_endpoint))"
+                OnClick="Save" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+
+    private string _displayName = "Warehouse Stock API";
+    private string _serviceKey = "warehouse-stock-api";
+    private string _category = "OpenAPI Integration";
+    private string _visibility = "Authenticated";
+    private string _protocol = "REST / OpenAPI 3.1";
+    private string _endpoint = "https://api.warehouse.puya.internal/v1";
+    private string _description = "Real-time bin allocation and dispatch tracking.";
+
+    private void Save()
+    {
+        if (string.IsNullOrWhiteSpace(_displayName) || string.IsNullOrWhiteSpace(_serviceKey) || string.IsNullOrWhiteSpace(_endpoint))
+            return;
+
+        var entry = StudioState.AddDiscoveryEntry(_serviceKey, _displayName, _category, _protocol, _endpoint, _visibility, _description);
+        Dialog?.Close(entry);
+    }
+}
