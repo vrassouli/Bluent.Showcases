@@ -33,6 +33,12 @@ public enum DcnAuthType
     MutualTls
 }
 
+public enum RunnerMode
+{
+    Production,
+    Test
+}
+
 public enum RunnerStatus
 {
     Online,
@@ -83,8 +89,10 @@ public sealed class StudioAsset
     public string Name { get; set; } = string.Empty;
     public string Extension { get; set; } = string.Empty;
     public AssetKind Kind { get; set; }
+    public int PublishedVersionNumber { get; set; } = 1;
     public string Version { get; set; } = "v1";
     public string? DraftVersion { get; set; }
+    public List<string> PublishedVersions { get; set; } = ["v1"];
     public AssetLifecycle Lifecycle { get; set; } = AssetLifecycle.Published;
     public string ModifiedBy { get; set; } = "Vahid R.";
     public string ModifiedAt { get; set; } = "Just now";
@@ -94,9 +102,17 @@ public sealed class StudioAsset
     public string PublishedXmlContent { get; set; } = string.Empty;
 
     public string FileName => $"{Name}{Extension}";
+    public bool SupportsMultipleVersions => Kind == AssetKind.Bpmn;
     // Publication lifecycle is separate from unsaved editor changes tracked by CommandManager.
     public bool IsDraft => Lifecycle != AssetLifecycle.Published;
-    public string VersionBadge => DraftVersion is not null ? $"{Version} → {DraftVersion}" : Version;
+    public string VersionBadge => Lifecycle switch
+    {
+        AssetLifecycle.DraftNew => "Draft",
+        AssetLifecycle.Draft => Kind == AssetKind.Bpmn
+            ? $"{Version} + Draft"
+            : "v1 + Draft",
+        _ => Version
+    };
 }
 
 public sealed class BpmnNodeInspectorModel
@@ -320,7 +336,8 @@ public sealed class RunnerNodeModel
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Region { get; set; } = string.Empty;
-    public string Environment { get; set; } = string.Empty;
+    public RunnerMode Mode { get; set; } = RunnerMode.Production;
+    public string Environment { get; set; } = "Production Runner";
     public string Version { get; set; } = "2.8.4";
     public RunnerStatus Status { get; set; } = RunnerStatus.Online;
     public RunnerActivationState ActivationState { get; set; } = RunnerActivationState.Active;
@@ -336,6 +353,9 @@ public sealed class RunnerNodeModel
     public string LastHeartbeat { get; set; } = "2s ago";
     public List<string> AssignedProjects { get; set; } = [];
     public List<RunnerSyncEvent> SyncHistory { get; set; } = [];
+
+    public string ModeLabel => Mode == RunnerMode.Production ? "Production Runner" : "Test Runner";
+    public bool ReceivesDrafts => Mode == RunnerMode.Test;
 }
 
 public sealed class WorkbenchProblem

@@ -49,7 +49,7 @@
             }
             @if (_asset?.IsDraft == true)
             {
-                <Badge Text="@($"Draft ({_asset.VersionBadge})")"
+                <Badge Text="@_asset.VersionBadge"
                        Color="BadgeColor.Warning"
                        Appearance="BadgeAppearance.Tint"
                        Size="BadgeSize.Small" />
@@ -240,7 +240,7 @@
                                          @onclick="@(() => SelectControl(captured))">
                                         <div class="ps-uin-field-meta">
                                             <div class="ps-row-gap" style="gap: 5px;">
-                                                <Badge Text="@captured.ControlType" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                                <Badge Text="@captured.ControlType" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                                                 <span class="ps-mono ps-muted" style="font-size: 10.5px;">@captured.BindingPath</span>
                                                 @if (captured.Required)
                                                 {
@@ -323,7 +323,7 @@
                             <div style="font-size: 12.5px; font-weight: 600;">Control Properties</div>
                             <div class="ps-mono ps-muted" style="font-size: 11px;">@(_selectedControl?.ControlId ?? "Select a control")</div>
                         </div>
-                        <Badge Text="@(_selectedControl?.ControlType ?? "Form")" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        <Badge Text="@(_selectedControl?.ControlType ?? "Form")" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                     </div>
                     <div class="ps-doc-inspector-body">
                         @if (_selectedControl is not null)

@@ -21,7 +21,7 @@
                              Style="width: 225px;">
                     @foreach (var runner in StudioState.Runners)
                     {
-                        <option value="@runner.Id">@runner.Name (@runner.Environment · @runner.Status)</option>
+                        <option value="@runner.Id">@runner.Name (@runner.ModeLabel · @runner.Status)</option>
                     }
                     <option value="@SimulatedOfflineRunnerId">EU-Edge Runner (Simulated Offline)</option>
                 </SelectField>
@@ -96,7 +96,7 @@
                     </div>
 
                     <div class="ps-row-gap" style="justify-content: center;">
-                        <Button Text="Switch to Staging Runner"
+                        <Button Text="Switch to Test Runner"
                                 Icon="@FluentIcons.Server"
                                 Appearance="ButtonAppearance.Primary"
                                 OnClick="SwitchToHealthyRunner" />
@@ -124,11 +124,11 @@
                         <span>Connector &amp; Operation</span>
                         @if (IsProductionRunner)
                         {
-                            <Badge Text="Production Safeguard On" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            <Badge Text="Production Safeguard On" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                         }
                         else
                         {
-                            <Badge Text="Staging Sandbox" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            <Badge Text="Test Runner · Drafts Included" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                         }
                     </div>
 
@@ -218,7 +218,7 @@
                     {
                         <div style="margin-bottom: 12px;">
                             <MessageBar Intent="MessageBarIntent.Warning" Title="Production Runner Selected">
-                                Executing against <strong>@ActiveRunnerDisplayName</strong> requires explicit confirmation before dispatch.
+                                Executing against <strong>@ActiveRunnerDisplayName</strong> requires explicit confirmation. Production Runners do not receive unpublished drafts and always execute published versions only.
                             </MessageBar>
                         </div>
                     }
@@ -251,22 +251,22 @@
                         <div class="ps-kv-list" style="margin-bottom: 16px;">
                             <div class="ps-kv-row">
                                 <span class="ps-row-gap"><Icon Value="@FluentIcons.CheckmarkCircle" /><span>Runner Connectivity</span></span>
-                                <Badge Text="Reachable" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                <Badge Text="Reachable" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                             </div>
                             <div class="ps-kv-row">
                                 <span class="ps-row-gap"><Icon Value="@FluentIcons.CheckmarkCircle" /><span>Delegated Signing Trust</span></span>
-                                <Badge Text="Verified" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                <Badge Text="Verified" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                             </div>
                             <div class="ps-kv-row">
                                 <span class="ps-row-gap"><Icon Value="@FluentIcons.CheckmarkCircle" /><span>Draft Schema Validation</span></span>
-                                <Badge Text="Valid" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                <Badge Text="Valid" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                             </div>
                             <div class="ps-kv-row">
                                 <span class="ps-row-gap"><Icon Value="@FluentIcons.ShieldLock" /><span>Environment Guard</span></span>
                                 <Badge Text="@(IsProductionRunner ? "Confirmation Required" : "Sandbox Allowed")"
                                        Color="@(IsProductionRunner ? BadgeColor.Warning : BadgeColor.Subtle)"
                                        Appearance="BadgeAppearance.Tint"
-                                       Size="BadgeSize.ExtraSmall" />
+                                       Size="BadgeSize.Small" />
                             </div>
                         </div>
 
@@ -288,7 +288,7 @@
                             <div class="ps-row-gap">
                                 <Badge Text="@_dcnStatusText" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                                 <span class="ps-mono ps-muted" style="font-size: 12px;">@_dcnDurationMs ms · @_dcnPayloadBytes B</span>
-                                <Badge Text="@ActiveRunnerDisplayName" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                <Badge Text="@ActiveRunnerDisplayName" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                             </div>
                             <span class="ps-mono ps-muted" style="font-size: 11px;">Trace: @_dcnLastTraceId</span>
                         </div>
@@ -381,11 +381,11 @@
                         <span>UIN Form Target &amp; Context</span>
                         @if (IsProductionRunner)
                         {
-                            <Badge Text="Production Safeguard On" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            <Badge Text="Production Safeguard On" Color="BadgeColor.Danger" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                         }
                         else
                         {
-                            <Badge Text="Runner Preview" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            <Badge Text="Test Runner · Drafts Included" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                         }
                     </div>
 
@@ -511,7 +511,7 @@
                                 <Badge Text="@(_uinCallerRole == "finance.auditors" ? "Deny (Read-Only)" : "Allow Submit")"
                                        Color="@(_uinCallerRole == "finance.auditors" ? BadgeColor.Danger : BadgeColor.Success)"
                                        Appearance="BadgeAppearance.Tint"
-                                       Size="BadgeSize.ExtraSmall" />
+                                       Size="BadgeSize.Small" />
                             </div>
                             <div class="ps-kv-row">
                                 <span class="ps-muted">Projected Next Node</span>
@@ -547,7 +547,7 @@
                             </div>
                             <div class="ps-kv-row">
                                 <span class="ps-muted">Policy Evaluation</span>
-                                <Badge Text="Passed · Procurement Buyers Runtime" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                <Badge Text="Passed · Procurement Buyers Runtime" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                             </div>
                             <div class="ps-kv-row">
                                 <span class="ps-muted">Next BPMN Element</span>
@@ -700,7 +700,7 @@
 
     private bool IsProductionRunner =>
         SelectedRunnerModel is not null &&
-        SelectedRunnerModel.Environment.Contains("Production", StringComparison.OrdinalIgnoreCase);
+        SelectedRunnerModel.Mode == RunnerMode.Production;
 
     private string ActiveRunnerDisplayName =>
         _selectedRunnerId == SimulatedOfflineRunnerId
@@ -733,7 +733,7 @@
 
     private string RunnerBadgeText => IsSelectedRunnerUnavailable
         ? "Unavailable"
-        : IsProductionRunner ? "Production" : "Ready";
+        : IsProductionRunner ? "Production · Published Only" : "Test · Drafts Included";
 
     private BadgeColor RunnerBadgeColor => IsSelectedRunnerUnavailable
         ? BadgeColor.Danger
@@ -767,7 +767,7 @@
     protected override void OnInitialized()
     {
         StudioState.StateChanged += HandleStateChanged;
-        var defaultStaging = StudioState.Runners.FirstOrDefault(r => !r.Environment.Contains("Production", StringComparison.OrdinalIgnoreCase) && r.Status != RunnerStatus.Offline)
+        var defaultStaging = StudioState.Runners.FirstOrDefault(r => r.Mode == RunnerMode.Test && r.Status != RunnerStatus.Offline)
             ?? StudioState.Runners.FirstOrDefault();
         if (defaultStaging is not null)
             _selectedRunnerId = defaultStaging.Id;
@@ -865,9 +865,9 @@
     private async Task ApplyScenarioAsync(string scenario)
     {
         _activeScenario = scenario;
-        var stagingRunner = StudioState.Runners.FirstOrDefault(r => !r.Environment.Contains("Production", StringComparison.OrdinalIgnoreCase) && r.Status != RunnerStatus.Offline)
+        var stagingRunner = StudioState.Runners.FirstOrDefault(r => r.Mode == RunnerMode.Test && r.Status != RunnerStatus.Offline)
             ?? StudioState.Runners.FirstOrDefault();
-        var prodRunner = StudioState.Runners.FirstOrDefault(r => r.Environment.Contains("Production", StringComparison.OrdinalIgnoreCase) && r.Status != RunnerStatus.Offline)
+        var prodRunner = StudioState.Runners.FirstOrDefault(r => r.Mode == RunnerMode.Production && r.Status != RunnerStatus.Offline)
             ?? StudioState.Runners.FirstOrDefault();
 
         switch (scenario)
@@ -1182,7 +1182,7 @@ cache-control: private, max-age=300
 
     private void SwitchToHealthyRunner()
     {
-        var healthy = StudioState.Runners.FirstOrDefault(r => !r.Environment.Contains("Production", StringComparison.OrdinalIgnoreCase) && r.Status != RunnerStatus.Offline && !string.IsNullOrWhiteSpace(r.PrimaryEndpoint))
+        var healthy = StudioState.Runners.FirstOrDefault(r => r.Mode == RunnerMode.Test && r.Status != RunnerStatus.Offline && !string.IsNullOrWhiteSpace(r.PrimaryEndpoint))
             ?? StudioState.Runners.FirstOrDefault(r => r.Status != RunnerStatus.Offline && !string.IsNullOrWhiteSpace(r.PrimaryEndpoint));
 
         if (healthy is not null)

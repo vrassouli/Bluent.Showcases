@@ -39,7 +39,7 @@
                         <Badge Text="@problem.Severity"
                                Color="@(problem.Severity == "Warning" ? BadgeColor.Warning : BadgeColor.Informative)"
                                Appearance="BadgeAppearance.Tint"
-                               Size="BadgeSize.ExtraSmall" />
+                               Size="BadgeSize.Small" />
                         <span class="ps-mono" style="font-weight: 600;">@problem.Code</span>
                         <span>@problem.Message</span>
                         <span class="ps-muted" style="margin-left: auto;">@problem.AssetFile:@problem.Line</span>
@@ -53,7 +53,7 @@
             {
                 <div class="ps-log-line">
                     <span class="ps-log-time">[@log.Timestamp]</span>
-                    <Badge Text="@log.Source" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                    <Badge Text="@log.Source" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                     <span>@log.Message</span>
                 </div>
             }

@@ -1,0 +1,56 @@
+@inject StudioStateService StudioState
+
+<div class="ps-dialog-form" style="min-width: 420px; max-width: 480px;">
+    <MessageBar Intent="MessageBarIntent.Warning" Title="Delete Studio Asset">
+        Deleting <strong class="ps-mono">@Asset?.FileName</strong> removes this asset and any unpublished draft from <strong>@StudioState.ProjectProperties.ProjectName</strong>.
+    </MessageBar>
+
+    @if (Asset is not null)
+    {
+        <div class="ps-card" style="background: var(--ps-surface-subtle); padding: 10px 12px;">
+            <div class="ps-kv-list">
+                <div class="ps-kv-row">
+                    <span class="ps-muted">File Name</span>
+                    <span class="ps-mono" style="font-weight: 600;">@Asset.FileName</span>
+                </div>
+                <div class="ps-kv-row">
+                    <span class="ps-muted">Asset Type</span>
+                    <span>@Asset.Kind.ToString().ToUpperInvariant()</span>
+                </div>
+                <div class="ps-kv-row">
+                    <span class="ps-muted">Current State</span>
+                    <Badge Text="@Asset.VersionBadge"
+                           Color="@(Asset.IsDraft ? BadgeColor.Warning : BadgeColor.Success)"
+                           Appearance="BadgeAppearance.Tint"
+                           Size="BadgeSize.Small" />
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="ps-dialog-actions">
+        <Button Text="Cancel" OnClick="@(() => Dialog?.Close(false))" />
+        <Button Text="Delete Asset"
+                Icon="@FluentIcons.Delete"
+                Appearance="ButtonAppearance.Primary"
+                OnClick="ConfirmDelete" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+    [Parameter] public StudioAsset? Asset { get; set; }
+
+    private void ConfirmDelete()
+    {
+        if (Asset is not null)
+        {
+            StudioState.DeleteAsset(Asset.Id);
+            Dialog?.Close(true);
+        }
+        else
+        {
+            Dialog?.Close(false);
+        }
+    }
+}

@@ -16,6 +16,8 @@
 
 <DockPanel @ref="_explorerPanel" DockName="@_explorerPanelDock" Title="Project Explorer" Icon="@FluentIcons.Folder">
     <ProjectExplorerPanel OnOpenAsset="OpenAssetDocument"
+                          OnRenameAsset="OpenRenameAssetDialog"
+                          OnDeleteAsset="OpenDeleteAssetDialog"
                           OnOpenSystemView="OpenSystemView"
                           OnNewAssetRequested="OpenNewAssetDialog" />
 </DockPanel>
@@ -744,6 +746,31 @@ else
         {
             ToastService.ShowSuccess("Asset Created", $"Created draft {created.FileName}.");
             OpenAssetDocument(created);
+        }
+    }
+
+    private async Task OpenRenameAssetDialog(StudioAsset asset)
+    {
+        var oldName = asset.FileName;
+        var parameters = new Dictionary<string, object?> { ["Asset"] = asset };
+        var result = await DialogService.ShowAsync<RenameAssetDialog>($"Rename {asset.FileName}", parameters);
+        if (result is StudioAsset renamed)
+        {
+            MdiService.TabItemStateHasChanged();
+            ToastService.ShowSuccess("Asset Renamed", $"Renamed '{oldName}' to '{renamed.FileName}'.");
+        }
+    }
+
+    private async Task OpenDeleteAssetDialog(StudioAsset asset)
+    {
+        var fileName = asset.FileName;
+        var assetId = asset.Id;
+        var parameters = new Dictionary<string, object?> { ["Asset"] = asset };
+        var result = await DialogService.ShowAsync<DeleteAssetDialog>($"Delete {fileName}", parameters);
+        if (result is true)
+        {
+            MdiService.CloseDocument($"asset-{assetId}");
+            ToastService.ShowWarning("Asset Deleted", $"Deleted '{fileName}' from project.");
         }
     }
 

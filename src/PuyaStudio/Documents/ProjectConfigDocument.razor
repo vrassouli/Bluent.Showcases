@@ -100,7 +100,7 @@
                 <div class="ps-card">
                     <div class="ps-card-title">
                         <span>Project Properties</span>
-                        <Badge Text="Bluent PropertyEditor" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        <Badge Text="Bluent PropertyEditor" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                     </div>
                     <PropertyEditor Object="@StudioState.ProjectProperties"
                                     Categorize="true"
@@ -113,7 +113,7 @@
                     <div class="ps-card">
                         <div class="ps-card-title">
                             <span>Workspace Summary</span>
-                            <Badge Text="@StudioState.ProjectProperties.ReleaseChannel" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            <Badge Text="@StudioState.ProjectProperties.ReleaseChannel" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                         </div>
                         <div class="ps-kv-list">
                             <div class="ps-kv-row">
@@ -219,8 +219,8 @@
                                 <div class="ps-row-gap" style="flex-wrap: wrap;">
                                     <strong>@captured.DisplayName</strong>
                                     <span class="ps-mono ps-muted" style="font-size: 11.5px;">@captured.ServiceKey</span>
-                                    <Badge Text="@captured.Category" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
-                                    <Badge Text="@captured.Visibility" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                    <Badge Text="@captured.Category" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                                    <Badge Text="@captured.Visibility" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                                 </div>
                                 <div class="ps-mono ps-muted" style="font-size: 11.5px; margin-top: 3px;">@captured.Endpoint · @captured.Protocol · @captured.Version</div>
                                 @if (!string.IsNullOrWhiteSpace(captured.Description))
@@ -280,14 +280,14 @@
                                 <Badge Text="@captured.Effect"
                                        Color="@(captured.Effect == "Deny" ? BadgeColor.Danger : BadgeColor.Success)"
                                        Appearance="BadgeAppearance.Tint"
-                                       Size="BadgeSize.ExtraSmall" />
+                                       Size="BadgeSize.Small" />
                                 <Badge Text="@(captured.Inherited ? "Inherited" : "Project Override")"
                                        Color="@(captured.Inherited ? BadgeColor.Subtle : BadgeColor.Informative)"
                                        Appearance="BadgeAppearance.Tint"
-                                       Size="BadgeSize.ExtraSmall" />
+                                       Size="BadgeSize.Small" />
                                 @if (!captured.IsEnabled)
                                 {
-                                    <Badge Text="Disabled" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                    <Badge Text="Disabled" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                                 }
                             </div>
                             <div class="ps-muted" style="font-size: 12px; margin-top: 3px;">
@@ -432,11 +432,11 @@
                                 <div>
                                     <div class="ps-row-gap">
                                         <strong>@captured.Email</strong>
-                                        <Badge Text="@captured.Role.ToString()" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                        <Badge Text="@captured.Role.ToString()" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                                         <Badge Text="@captured.Status.ToString()"
                                                Color="@GetInvitationColor(captured.Status)"
                                                Appearance="BadgeAppearance.Tint"
-                                               Size="BadgeSize.ExtraSmall" />
+                                               Size="BadgeSize.Small" />
                                     </div>
                                     <div class="ps-muted" style="font-size: 11.5px; margin-top: 3px;">
                                         Invited by @captured.InvitedBy · @captured.SentAt · Expires: @captured.ExpiresIn

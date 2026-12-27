@@ -228,7 +228,7 @@
                                     <Icon Value="@FluentIcons.CloudFlow" />
                                     <strong style="font-size: 15px;">@captured.Name</strong>
                                     <Badge Text="@($"v{captured.CurrentVersion}")" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
-                                    <Badge Text="@captured.SpecFormat" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                    <Badge Text="@captured.SpecFormat" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                                     @if (captured.HasPendingUpgrade)
                                     {
                                         <Badge Text="@($"Update Available: {captured.AvailableVersion}")" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
@@ -324,7 +324,7 @@
                                 <span class="ps-muted" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@capturedOp.Summary</span>
                                 @if (capturedOp.LinkedAssets.Count > 0)
                                 {
-                                    <Badge Text="@($"{capturedOp.LinkedAssets.Count} asset")" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                    <Badge Text="@($"{capturedOp.LinkedAssets.Count} asset")" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                                 }
                             </div>
                         </button>
@@ -341,7 +341,7 @@
                                 <div class="ps-row-gap" style="margin-bottom: 6px;">
                                     <span class="ps-method-pill @GetMethodClass(op.Method)">@op.Method</span>
                                     <span class="ps-mono" style="font-size: 15px; font-weight: 700;">@op.Path</span>
-                                    <Badge Text="@op.Tag" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                    <Badge Text="@op.Tag" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                                 </div>
                                 <div style="font-size: 13.5px; font-weight: 600; margin-bottom: 3px;">@op.Summary</div>
                                 <div class="ps-muted" style="font-size: 12.5px;">@op.Description</div>
@@ -413,7 +413,7 @@
                                         {
                                             <tr>
                                                 <td class="ps-mono" style="font-weight: 600;">@p.Name</td>
-                                                <td><Badge Text="@p.Location" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" /></td>
+                                                <td><Badge Text="@p.Location" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" /></td>
                                                 <td class="ps-mono">@p.Type</td>
                                                 <td>@(p.Required ? "Yes" : "Optional")</td>
                                                 <td class="ps-muted">@p.Description</td>
@@ -429,14 +429,14 @@
                         <div class="ps-card">
                             <div class="ps-card-title">
                                 <span>Request Schema</span>
-                                <Badge Text="application/json" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                <Badge Text="application/json" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                             </div>
                             <pre class="ps-tw-code">@(string.IsNullOrWhiteSpace(op.RequestSchemaJson) ? "// No request body" : op.RequestSchemaJson)</pre>
                         </div>
                         <div class="ps-card">
                             <div class="ps-card-title">
                                 <span>200 OK Response Schema</span>
-                                <Badge Text="application/json" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                <Badge Text="application/json" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                             </div>
                             <pre class="ps-tw-code">@op.ResponseSchemaJson</pre>
                         </div>
@@ -627,7 +627,7 @@
                                 <Badge Text="@diff.ChangeType.ToString()"
                                        Color="@GetDiffColor(diff.ChangeType)"
                                        Appearance="BadgeAppearance.Tint"
-                                       Size="BadgeSize.ExtraSmall" />
+                                       Size="BadgeSize.Small" />
                             </div>
                             <div class="ps-muted" style="font-size: 11.5px;">
                                 Impacted: <strong>@diff.ImpactedAsset</strong>
@@ -697,11 +697,11 @@
                                 <Badge Text="@captured.Severity"
                                        Color="@(captured.Severity == "Auto-Safe" ? BadgeColor.Success : BadgeColor.Warning)"
                                        Appearance="BadgeAppearance.Tint"
-                                       Size="BadgeSize.ExtraSmall" />
+                                       Size="BadgeSize.Small" />
                                 <Badge Text="@captured.Decision.ToString()"
                                        Color="@GetDecisionColor(captured.Decision)"
                                        Appearance="BadgeAppearance.Tint"
-                                       Size="BadgeSize.ExtraSmall" />
+                                       Size="BadgeSize.Small" />
                             </div>
                             <div class="ps-muted" style="font-size: 12px; margin-top: 4px;">@captured.Summary</div>
                             <div class="ps-mono ps-muted" style="font-size: 11px; margin-top: 3px;">
@@ -768,7 +768,7 @@
                         <div class="ps-row-gap">
                             <Icon Value="@(currentImpact.Kind == AssetKind.Uin ? FluentIcons.WindowDevTools : FluentIcons.PlugConnected)" />
                             <strong class="ps-mono" style="font-size: 14px;">@currentImpact.AssetFileName</strong>
-                            <Badge Text="@currentImpact.Severity" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            <Badge Text="@currentImpact.Severity" Color="BadgeColor.Warning" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                             <Badge Text="@currentImpact.Decision.ToString()" Color="@GetDecisionColor(currentImpact.Decision)" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                         </div>
                         <div class="ps-muted" style="font-size: 12.5px; margin-top: 4px;">@currentImpact.Summary</div>
@@ -781,7 +781,7 @@
                 <div class="ps-card">
                     <div class="ps-card-title">
                         <span>Current (v@ActiveApi.CurrentVersion)</span>
-                        <Badge Text="Before" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        <Badge Text="Before" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                     </div>
                     <div class="ps-diff-code">
                         @foreach (var line in SplitLines(currentImpact.BeforeXml))
@@ -795,7 +795,7 @@
                 <div class="ps-card">
                     <div class="ps-card-title">
                         <span>Proposed (v@ActiveApi.AvailableVersion)</span>
-                        <Badge Text="After" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        <Badge Text="After" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                     </div>
                     <div class="ps-diff-code">
                         @foreach (var line in SplitLines(currentImpact.AfterXml))
@@ -856,7 +856,7 @@
                             <div class="ps-row-gap">
                                 <Icon Value="@(capturedFile.EndsWith(".uin", StringComparison.OrdinalIgnoreCase) ? FluentIcons.WindowDevTools : FluentIcons.PlugConnected)" />
                                 <strong class="ps-mono">@capturedFile</strong>
-                                <Badge Text="Updated (Draft)" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                <Badge Text="Updated (Draft)" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                             </div>
                             <Button Size="ButtonSize.Small"
                                     Appearance="ButtonAppearance.Outline"

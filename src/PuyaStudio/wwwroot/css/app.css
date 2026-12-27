@@ -1676,3 +1676,64 @@ html, body {
     border-color: var(--ps-danger);
     color: var(--ps-danger);
 }
+
+/* Badge text safety & Explorer Asset Rename/Delete actions */
+.bui-badge {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.ps-asset-tree-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    padding-right: 4px;
+}
+
+.ps-asset-tree-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.ps-asset-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+
+.ps-asset-tree-row:hover .ps-asset-actions,
+.ps-asset-tree-row:focus-within .ps-asset-actions {
+    opacity: 1;
+}
+
+.ps-tree-action-btn {
+    border: none;
+    background: transparent;
+    color: var(--ps-text-muted);
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.ps-tree-action-btn:hover {
+    background: var(--ps-surface-elevated);
+    color: var(--ps-primary);
+}
+
+.ps-tree-action-btn.danger:hover {
+    background: rgba(197, 15, 31, 0.12);
+    color: var(--ps-danger);
+}

@@ -3,7 +3,7 @@
 <div class="ps-dialog-form" style="min-width: 480px; max-width: 560px;">
     <div class="ps-row-between" style="flex-wrap: wrap;">
         <SegmentedSwitch Options="@_sourceModes" @bind-Value="_sourceMode" AriaLabel="OpenAPI import source" />
-        <Badge Text="OpenAPI 3.0 / 3.1" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+        <Badge Text="OpenAPI 3.0 / 3.1" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
     </div>
 
     @if (_sourceMode == "Warehouse Preset")
@@ -11,7 +11,7 @@
         <div class="ps-card" style="background: var(--ps-surface-subtle); padding: 12px 14px;">
             <div class="ps-row-between" style="margin-bottom: 6px;">
                 <strong>Warehouse API (v1.2.0)</strong>
-                <Badge Text="5 Operations" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                <Badge Text="5 Operations" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
             </div>
             <div class="ps-mono ps-muted" style="font-size: 11.5px; margin-bottom: 8px;">https://api.warehouse.puya.internal/openapi/v1/spec.json</div>
             <div class="ps-muted" style="font-size: 12px; line-height: 1.5;">
@@ -90,7 +90,7 @@
                 <Icon Value="@FluentIcons.CheckmarkCircle" />
                 <span>Specification Validation</span>
             </span>
-            <Badge Text="Schema Valid · 0 Errors" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+            <Badge Text="Schema Valid · 0 Errors" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
         </div>
         <div class="ps-muted" style="font-size: 11.5px; margin-top: 4px;">
             Importing registers the OpenAPI contract in this project without altering existing assets until you generate or sync them.

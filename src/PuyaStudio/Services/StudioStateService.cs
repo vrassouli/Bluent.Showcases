@@ -191,7 +191,9 @@ public sealed class StudioStateService
         if (asset.Lifecycle == AssetLifecycle.Published)
         {
             asset.Lifecycle = AssetLifecycle.Draft;
-            asset.DraftVersion = IncrementVersion(asset.Version);
+            asset.DraftVersion = asset.Kind == AssetKind.Bpmn
+                ? IncrementVersion(asset.Version)
+                : "Draft";
         }
 
         asset.ModifiedAt = "Just now";
@@ -204,16 +206,8 @@ public sealed class StudioStateService
         var asset = GetAsset(assetId);
         if (asset is null) return;
 
-        if (asset.DraftVersion is not null)
-        {
-            asset.Version = asset.DraftVersion;
-            asset.DraftVersion = null;
-        }
-
-        asset.PublishedXmlContent = asset.XmlContent;
-        asset.Lifecycle = AssetLifecycle.Published;
-        asset.ModifiedAt = "Published just now";
-        AddConsoleLog("Publish", "INFO", $"Published {asset.FileName} ({asset.Version}) to {ProjectProperties.DefaultRunnerPool}.");
+        ApplyPublishToAsset(asset);
+        AddConsoleLog("Publish", "INFO", $"Published {asset.FileName} ({asset.Version}). Production runners will sync published versions; Test runners sync all versions + drafts.");
         NotifyChanged();
     }
 
@@ -244,19 +238,77 @@ public sealed class StudioStateService
         var drafts = PendingAssets.ToList();
         foreach (var asset in drafts)
         {
-            if (asset.DraftVersion is not null)
-            {
-                asset.Version = asset.DraftVersion;
-                asset.DraftVersion = null;
-            }
-
-            asset.PublishedXmlContent = asset.XmlContent;
-            asset.Lifecycle = AssetLifecycle.Published;
-            asset.ModifiedAt = "Published just now";
+            ApplyPublishToAsset(asset);
         }
 
         AddConsoleLog("Publish", "INFO", $"Published {drafts.Count} pending asset(s) to {ProjectProperties.DefaultRunnerPool}.");
         NotifyChanged();
+    }
+
+    public (bool Success, string? Error) RenameAsset(string assetId, string newName)
+    {
+        var asset = GetAsset(assetId);
+        if (asset is null) return (false, "Asset not found.");
+
+        var cleanName = new string(newName.Trim().Where(c => char.IsLetterOrDigit(c) || c == '_' || c == '-').ToArray());
+        if (string.IsNullOrWhiteSpace(cleanName))
+            return (false, "Enter a valid asset name using letters, numbers, underscores, or hyphens.");
+
+        var candidateFileName = $"{cleanName}{asset.Extension}";
+        if (Assets.Any(a => a.Id != asset.Id && string.Equals(a.FileName, candidateFileName, StringComparison.OrdinalIgnoreCase)))
+            return (false, $"An asset named '{candidateFileName}' already exists in this project.");
+
+        var oldFileName = asset.FileName;
+        asset.Name = cleanName;
+        asset.ModifiedAt = "Renamed just now";
+        foreach (var problem in Problems.Where(p => string.Equals(p.AssetFile, oldFileName, StringComparison.OrdinalIgnoreCase)))
+        {
+            problem.AssetFile = asset.FileName;
+        }
+
+        AddConsoleLog("Explorer", "INFO", $"Renamed asset '{oldFileName}' to '{asset.FileName}'.");
+        NotifyChanged();
+        return (true, null);
+    }
+
+    public void DeleteAsset(string assetId)
+    {
+        var asset = GetAsset(assetId);
+        if (asset is null) return;
+
+        var fileName = asset.FileName;
+        Assets.Remove(asset);
+        Problems.RemoveAll(p => string.Equals(p.AssetFile, fileName, StringComparison.OrdinalIgnoreCase));
+        if (ActiveAssetId == assetId)
+            ActiveAssetId = null;
+
+        AddConsoleLog("Explorer", "WARN", $"Deleted asset '{fileName}' from {ProjectProperties.ProjectName}.");
+        NotifyChanged();
+    }
+
+    private static void ApplyPublishToAsset(StudioAsset asset)
+    {
+        if (asset.Kind == AssetKind.Bpmn)
+        {
+            asset.PublishedVersionNumber = asset.Lifecycle == AssetLifecycle.DraftNew
+                ? 1
+                : Math.Max(1, asset.PublishedVersionNumber + 1);
+            asset.Version = $"v{asset.PublishedVersionNumber}";
+            if (!asset.PublishedVersions.Contains(asset.Version))
+                asset.PublishedVersions.Add(asset.Version);
+        }
+        else
+        {
+            // Non-BPMN assets (.uin, .dcn) have only v1 (published) + Draft.
+            asset.PublishedVersionNumber = 1;
+            asset.Version = "v1";
+            asset.PublishedVersions = ["v1"];
+        }
+
+        asset.DraftVersion = null;
+        asset.PublishedXmlContent = asset.XmlContent;
+        asset.Lifecycle = AssetLifecycle.Published;
+        asset.ModifiedAt = "Published just now";
     }
 
     public StudioAsset CreateAsset(string name, AssetKind kind, string summary)
@@ -314,8 +366,10 @@ public sealed class StudioStateService
             Name = cleanName,
             Extension = ext,
             Kind = kind,
-            Version = "v1",
-            DraftVersion = "v1",
+            PublishedVersionNumber = 0,
+            Version = "Draft",
+            DraftVersion = "Draft",
+            PublishedVersions = [],
             Lifecycle = AssetLifecycle.DraftNew,
             ModifiedBy = "Vahid R.",
             ModifiedAt = "Created just now",
@@ -331,20 +385,23 @@ public sealed class StudioStateService
         return asset;
     }
 
-    public RunnerNodeModel RegisterRunner(string name, string region, string environment, string? primaryEndpoint = null)
+    public RunnerNodeModel RegisterRunner(string name, string region, RunnerMode mode, string? primaryEndpoint = null)
     {
         var keySuffix = Guid.NewGuid().ToString("N")[..4];
+        var modeTag = mode == RunnerMode.Production ? "prod" : "test";
+        var modeLabel = mode == RunnerMode.Production ? "Production Runner" : "Test Runner";
         var runner = new RunnerNodeModel
         {
             Id = $"runner-{Guid.NewGuid().ToString("N")[..6]}",
             Name = string.IsNullOrWhiteSpace(name) ? "Custom Runner" : name.Trim(),
             Region = string.IsNullOrWhiteSpace(region) ? "us-west-2" : region.Trim(),
-            Environment = string.IsNullOrWhiteSpace(environment) ? "Staging" : environment.Trim(),
+            Mode = mode,
+            Environment = modeLabel,
             Version = "2.8.4",
             Status = RunnerStatus.Online,
             ActivationState = RunnerActivationState.PendingActivation,
             PrimaryEndpoint = primaryEndpoint?.Trim() ?? string.Empty,
-            ApiKeyPrefix = $"puya_rk_{environment.ToLowerInvariant()[..Math.Min(4, environment.Length)]}_{keySuffix}",
+            ApiKeyPrefix = $"puya_rk_{modeTag}_{keySuffix}",
             ApiKeyCreatedAt = "Just now",
             PublicKeyFingerprint = "Pending first activation",
             SyncStatus = "Awaiting activation",
@@ -363,13 +420,15 @@ public sealed class StudioStateService
                     Status = "Queued",
                     AssetsCount = Assets.Count,
                     DurationMs = 0,
-                    Message = "Runner registered. Waiting for initial activation handshake."
+                    Message = mode == RunnerMode.Production
+                        ? "Registered Production Runner. Will sync all published versions (drafts excluded) on activation."
+                        : "Registered Test Runner. Will sync all published versions + unpublished drafts on activation."
                 }
             ]
         };
 
         Runners.Add(runner);
-        AddConsoleLog("Runners", "INFO", $"Registered runner '{runner.Name}' ({runner.Region} / {runner.Environment}).");
+        AddConsoleLog("Runners", "INFO", $"Registered {modeLabel} '{runner.Name}' ({runner.Region}).");
         NotifyChanged();
         return runner;
     }
@@ -438,24 +497,30 @@ public sealed class StudioStateService
         if (runner is null) return;
 
         var projectName = runner.AssignedProjects.FirstOrDefault() ?? ProjectProperties.ProjectName;
+        var publishedVersionTotal = Assets.Sum(a => a.PublishedVersions.Count);
+        var draftCount = PendingCount;
         runner.ActivationState = RunnerActivationState.Active;
-        runner.SyncStatus = "Synced";
+        runner.SyncStatus = runner.ReceivesDrafts ? "Synced (All Versions + Drafts)" : "Synced (Published Only)";
         runner.LastSyncAt = "Just now";
         runner.LastHeartbeat = "1s ago";
         if (runner.Status == RunnerStatus.Degraded)
             runner.Status = RunnerStatus.Online;
+
+        var syncMessage = runner.ReceivesDrafts
+            ? $"Synced all {publishedVersionTotal} published version(s) + {draftCount} unpublished draft(s). Runs latest/draft by default."
+            : $"Synced all {publishedVersionTotal} published version(s) (latest executed by default). {draftCount} unpublished draft(s) excluded.";
 
         runner.SyncHistory.Insert(0, new RunnerSyncEvent
         {
             Timestamp = DateTime.Now.ToString("HH:mm:ss"),
             ProjectName = projectName,
             Status = "Synced",
-            AssetsCount = Assets.Count,
+            AssetsCount = runner.ReceivesDrafts ? Assets.Count : Assets.Count(a => a.PublishedVersions.Count > 0),
             DurationMs = 148,
-            Message = $"Synced {Assets.Count} published assets, manifest.json, and policies.xml."
+            Message = syncMessage
         });
 
-        AddConsoleLog("Runners", "INFO", $"Manual asset re-sync completed on '{runner.Name}' ({Assets.Count} assets).");
+        AddConsoleLog("Runners", "INFO", $"Re-sync completed on {runner.ModeLabel} '{runner.Name}': {syncMessage}");
         NotifyChanged();
     }
 
@@ -706,7 +771,7 @@ public sealed class StudioStateService
                 if (existing.Lifecycle == AssetLifecycle.Published)
                 {
                     existing.Lifecycle = AssetLifecycle.Draft;
-                    existing.DraftVersion = IncrementVersion(existing.Version);
+                    existing.DraftVersion = existing.Kind == AssetKind.Bpmn ? IncrementVersion(existing.Version) : "Draft";
                 }
                 existing.ModifiedAt = "Regenerated just now";
                 created.Add(existing);
@@ -808,7 +873,7 @@ public sealed class StudioStateService
                 if (existing.Lifecycle == AssetLifecycle.Published)
                 {
                     existing.Lifecycle = AssetLifecycle.Draft;
-                    existing.DraftVersion = IncrementVersion(existing.Version);
+                    existing.DraftVersion = existing.Kind == AssetKind.Bpmn ? IncrementVersion(existing.Version) : "Draft";
                 }
                 existing.ModifiedAt = $"Synced to {toVersion}";
             }
@@ -1073,8 +1138,10 @@ public sealed class StudioStateService
                 Name = "OrderFulfillment",
                 Extension = ".bpmn",
                 Kind = AssetKind.Bpmn,
+                PublishedVersionNumber = 3,
                 Version = "v3",
                 DraftVersion = "v4",
+                PublishedVersions = ["v1", "v2", "v3"],
                 Lifecycle = AssetLifecycle.Draft,
                 ModifiedBy = "Vahid R.",
                 ModifiedAt = "12 mins ago",
@@ -1089,7 +1156,9 @@ public sealed class StudioStateService
                 Name = "InvoiceApproval",
                 Extension = ".bpmn",
                 Kind = AssetKind.Bpmn,
+                PublishedVersionNumber = 2,
                 Version = "v2",
+                PublishedVersions = ["v1", "v2"],
                 Lifecycle = AssetLifecycle.Published,
                 ModifiedBy = "Sara K.",
                 ModifiedAt = "2 days ago",
@@ -1104,8 +1173,10 @@ public sealed class StudioStateService
                 Name = "PurchaseRequest",
                 Extension = ".uin",
                 Kind = AssetKind.Uin,
+                PublishedVersionNumber = 1,
                 Version = "v1",
-                DraftVersion = "v2",
+                DraftVersion = "Draft",
+                PublishedVersions = ["v1"],
                 Lifecycle = AssetLifecycle.Draft,
                 ModifiedBy = "Vahid R.",
                 ModifiedAt = "28 mins ago",
@@ -1120,7 +1191,9 @@ public sealed class StudioStateService
                 Name = "SupplierDetails",
                 Extension = ".uin",
                 Kind = AssetKind.Uin,
+                PublishedVersionNumber = 1,
                 Version = "v1",
+                PublishedVersions = ["v1"],
                 Lifecycle = AssetLifecycle.Published,
                 ModifiedBy = "Ali M.",
                 ModifiedAt = "5 days ago",
@@ -1135,8 +1208,10 @@ public sealed class StudioStateService
                 Name = "SupplierApi",
                 Extension = ".dcn",
                 Kind = AssetKind.Dcn,
-                Version = "v1",
-                DraftVersion = "v1",
+                PublishedVersionNumber = 0,
+                Version = "Draft",
+                DraftVersion = "Draft",
+                PublishedVersions = [],
                 Lifecycle = AssetLifecycle.DraftNew,
                 ModifiedBy = "Vahid R.",
                 ModifiedAt = "5 mins ago",
@@ -1151,7 +1226,9 @@ public sealed class StudioStateService
                 Name = "ErpInventoryDb",
                 Extension = ".dcn",
                 Kind = AssetKind.Dcn,
-                Version = "v3",
+                PublishedVersionNumber = 1,
+                Version = "v1",
+                PublishedVersions = ["v1"],
                 Lifecycle = AssetLifecycle.Published,
                 ModifiedBy = "Sara K.",
                 ModifiedAt = "1 week ago",
@@ -1169,7 +1246,8 @@ public sealed class StudioStateService
                 Id = "runner-prod-01",
                 Name = "Production Runner",
                 Region = "us-east-1",
-                Environment = "Production",
+                Mode = RunnerMode.Production,
+                Environment = "Production Runner",
                 Version = "2.8.4",
                 Status = RunnerStatus.Online,
                 ActivationState = RunnerActivationState.Active,
@@ -1177,7 +1255,7 @@ public sealed class StudioStateService
                 ApiKeyPrefix = "puya_rk_prod_9f2a",
                 ApiKeyCreatedAt = "14 days ago",
                 PublicKeyFingerprint = "SHA256:9f84:c2a1:4e7b:d011",
-                SyncStatus = "Synced",
+                SyncStatus = "Synced (Published Only)",
                 LastSyncAt = "4 mins ago",
                 ActiveFlows = 42,
                 CpuPercent = 34,
@@ -1186,25 +1264,26 @@ public sealed class StudioStateService
                 AssignedProjects = ["Procurement Portal", "Order Management", "Supplier Portal"],
                 SyncHistory =
                 [
-                    new RunnerSyncEvent { Timestamp = "09:34:02", ProjectName = "Procurement Portal", Status = "Synced", AssetsCount = 6, DurationMs = 132, Message = "Extracted published asset pack, manifest.json, and policies.xml." },
-                    new RunnerSyncEvent { Timestamp = "08:15:41", ProjectName = "Order Management", Status = "Synced", AssetsCount = 9, DurationMs = 184, Message = "Published OrderFulfillment v3 synced cleanly." },
+                    new RunnerSyncEvent { Timestamp = "09:34:02", ProjectName = "Procurement Portal", Status = "Synced", AssetsCount = 5, DurationMs = 132, Message = "Synced all published versions (BPMN v1–v3, UI/DCN v1). Latest executed by default; drafts excluded." },
+                    new RunnerSyncEvent { Timestamp = "08:15:41", ProjectName = "Order Management", Status = "Synced", AssetsCount = 9, DurationMs = 184, Message = "Synced all published versions and policies.xml (drafts excluded)." },
                     new RunnerSyncEvent { Timestamp = "Yesterday", ProjectName = "Supplier Portal", Status = "Synced", AssetsCount = 4, DurationMs = 96, Message = "Scheduled drift check passed with 0 changes." }
                 ]
             },
             new RunnerNodeModel
             {
                 Id = "runner-stage-01",
-                Name = "Staging Test Runner",
+                Name = "QA Test Runner",
                 Region = "us-west-2",
-                Environment = "Staging",
+                Mode = RunnerMode.Test,
+                Environment = "Test Runner",
                 Version = "2.8.4",
                 Status = RunnerStatus.Busy,
                 ActivationState = RunnerActivationState.Active,
-                PrimaryEndpoint = "https://staging-runner.puya.internal",
-                ApiKeyPrefix = "puya_rk_stag_4c8e",
+                PrimaryEndpoint = "https://test-runner.puya.internal",
+                ApiKeyPrefix = "puya_rk_test_4c8e",
                 ApiKeyCreatedAt = "6 days ago",
                 PublicKeyFingerprint = "SHA256:4c8e:7b12:0a91:f334",
-                SyncStatus = "Synced (incl. drafts)",
+                SyncStatus = "Synced (All Versions + Drafts)",
                 LastSyncAt = "12 mins ago",
                 ActiveFlows = 11,
                 CpuPercent = 67,
@@ -1213,24 +1292,25 @@ public sealed class StudioStateService
                 AssignedProjects = ["Procurement Portal", "Order Management"],
                 SyncHistory =
                 [
-                    new RunnerSyncEvent { Timestamp = "09:26:19", ProjectName = "Procurement Portal", Status = "Synced", AssetsCount = 6, DurationMs = 165, Message = "Synced published assets plus 3 provisional draft ZIP versions." },
-                    new RunnerSyncEvent { Timestamp = "07:50:00", ProjectName = "Order Management", Status = "Synced", AssetsCount = 9, DurationMs = 204, Message = "Startup activation & asset sync completed." }
+                    new RunnerSyncEvent { Timestamp = "09:26:19", ProjectName = "Procurement Portal", Status = "Synced", AssetsCount = 6, DurationMs = 165, Message = "Synced all published versions + 3 unpublished draft(s) for live draft testing." },
+                    new RunnerSyncEvent { Timestamp = "07:50:00", ProjectName = "Order Management", Status = "Synced", AssetsCount = 9, DurationMs = 204, Message = "Startup activation & full asset/draft sync completed." }
                 ]
             },
             new RunnerNodeModel
             {
                 Id = "runner-eu-01",
-                Name = "EU-West Runner",
+                Name = "EU-West DR Runner",
                 Region = "eu-west-1",
-                Environment = "Production (DR)",
+                Mode = RunnerMode.Production,
+                Environment = "Production Runner",
                 Version = "2.8.3",
                 Status = RunnerStatus.Degraded,
                 ActivationState = RunnerActivationState.Active,
                 PrimaryEndpoint = "https://eu-dr-runner.puya.internal",
-                ApiKeyPrefix = "puya_rk_eudr_71b0",
+                ApiKeyPrefix = "puya_rk_prod_71b0",
                 ApiKeyCreatedAt = "31 days ago",
                 PublicKeyFingerprint = "SHA256:71b0:e5d2:88ac:119f",
-                SyncStatus = "Retry Pending",
+                SyncStatus = "Retry Pending (Published Only)",
                 LastSyncAt = "42 mins ago",
                 ActiveFlows = 6,
                 CpuPercent = 19,
@@ -1239,8 +1319,8 @@ public sealed class StudioStateService
                 AssignedProjects = ["Procurement Portal", "Water Services"],
                 SyncHistory =
                 [
-                    new RunnerSyncEvent { Timestamp = "08:56:10", ProjectName = "Procurement Portal", Status = "Warning", AssetsCount = 6, DurationMs = 2410, Message = "High memory pressure detected; retained last verified pack." },
-                    new RunnerSyncEvent { Timestamp = "Yesterday", ProjectName = "Water Services", Status = "Synced", AssetsCount = 5, DurationMs = 152, Message = "Disaster recovery mirror synced." }
+                    new RunnerSyncEvent { Timestamp = "08:56:10", ProjectName = "Procurement Portal", Status = "Warning", AssetsCount = 5, DurationMs = 2410, Message = "High memory pressure detected; retained last verified published pack (drafts excluded)." },
+                    new RunnerSyncEvent { Timestamp = "Yesterday", ProjectName = "Water Services", Status = "Synced", AssetsCount = 5, DurationMs = 152, Message = "Disaster recovery mirror synced (published versions only)." }
                 ]
             }
         ]);

@@ -1,0 +1,67 @@
+@inject StudioStateService StudioState
+
+<div class="ps-dialog-form" style="min-width: 400px;">
+    <div class="ps-form-field">
+        <Label Text="Current Asset" />
+        <div class="ps-row-gap">
+            <span class="ps-mono" style="font-weight: 600;">@Asset?.FileName</span>
+            @if (Asset is not null)
+            {
+                <Badge Text="@Asset.VersionBadge" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+            }
+        </div>
+    </div>
+
+    <div class="ps-form-field">
+        <Label Text="New Name (without extension)" Required="LabelRequiredState.Required" />
+        <div class="ps-row-gap" style="flex-wrap: nowrap;">
+            <TextField @bind-Value="_newName"
+                       Placeholder="AssetName"
+                       BindValueEvent="BindValueEvent.OnInput"
+                       Style="flex: 1;" />
+            <span class="ps-mono ps-muted" style="font-weight: 600;">@Asset?.Extension</span>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <MessageBar Intent="MessageBarIntent.Error" Title="Cannot Rename">@_error</MessageBar>
+    }
+
+    <div class="ps-dialog-actions">
+        <Button Text="Cancel" OnClick="@(() => Dialog?.Close(null))" />
+        <Button Text="Rename Asset"
+                Appearance="ButtonAppearance.Primary"
+                disabled="@string.IsNullOrWhiteSpace(_newName)"
+                OnClick="SubmitRename" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Dialog? Dialog { get; set; }
+    [Parameter] public StudioAsset? Asset { get; set; }
+
+    private string _newName = string.Empty;
+    private string? _error;
+
+    protected override void OnParametersSet()
+    {
+        if (Asset is not null && string.IsNullOrEmpty(_newName))
+        {
+            _newName = Asset.Name;
+        }
+    }
+
+    private void SubmitRename()
+    {
+        if (Asset is null) return;
+        var (success, error) = StudioState.RenameAsset(Asset.Id, _newName);
+        if (!success)
+        {
+            _error = error;
+            return;
+        }
+
+        Dialog?.Close(Asset);
+    }
+}

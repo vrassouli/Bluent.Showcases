@@ -3,21 +3,34 @@
 <div class="ps-dialog-form">
     <div class="ps-form-field">
         <Label Text="Runner Name" Required="LabelRequiredState.Required" />
-        <TextField @bind-Value="_name" Style="width: 100%;" Placeholder="e.g. AP-South Edge Runner" />
+        <TextField @bind-Value="_name" Style="width: 100%;" Placeholder="e.g. EU-Central Test Runner" />
     </div>
 
     <div class="ps-form-field">
         <Label Text="Region" Required="LabelRequiredState.Required" />
-        <TextField @bind-Value="_region" Style="width: 100%;" Placeholder="e.g. ap-southeast-1" />
+        <TextField @bind-Value="_region" Style="width: 100%;" Placeholder="e.g. eu-central-1" />
     </div>
 
     <div class="ps-form-field">
-        <Label Text="Environment" />
-        <SelectField @bind-Value="_environment" Style="width: 100%;">
-            <option value="Production">Production</option>
-            <option value="Staging">Staging</option>
-            <option value="Development">Development</option>
+        <Label Text="Runner Type" Required="LabelRequiredState.Required" />
+        <SelectField @bind-Value="_modeValue" Style="width: 100%;">
+            <option value="Test">Test Runner — Receives all published versions + unpublished drafts</option>
+            <option value="Production">Production Runner — Receives all published versions only (no drafts)</option>
         </SelectField>
+    </div>
+
+    <div class="ps-card" style="padding: 10px 12px; background: var(--ps-surface-subtle);">
+        <div style="font-size: 12px; font-weight: 600; margin-bottom: 4px;">Asset Sync Behavior</div>
+        <div class="ps-muted" style="font-size: 12px; line-height: 1.45;">
+            @if (_modeValue == "Production")
+            {
+                <span>Receives <strong>all published versions</strong> of all assets (BPMN v1, v2, ... &amp; UI/DCN v1) and executes the latest published version by default. <strong>Unpublished drafts are never delivered</strong> to Production Runners.</span>
+            }
+            else
+            {
+                <span>Receives <strong>all published versions plus unpublished drafts</strong> so developers can test draft flows, forms, and connectors directly before publishing.</span>
+            }
+        </div>
     </div>
 
     <div class="ps-form-field">
@@ -43,10 +56,10 @@
 @code {
     [CascadingParameter] public Dialog? Dialog { get; set; }
 
-    private string _name = "AP-South Edge Runner";
+    private string _name = "AP-South Test Runner";
     private string _region = "ap-southeast-1";
-    private string _environment = "Staging";
-    private string _primaryEndpoint = "https://ap-edge-runner.puya.internal";
+    private string _modeValue = "Test";
+    private string _primaryEndpoint = "https://ap-test-runner.puya.internal";
     private string? _validationError;
 
     private void Register()
@@ -69,7 +82,8 @@
             }
         }
 
-        var runner = StudioState.RegisterRunner(_name, _region, _environment, trimmedEndpoint);
+        var mode = _modeValue == "Production" ? RunnerMode.Production : RunnerMode.Test;
+        var runner = StudioState.RegisterRunner(_name, _region, mode, trimmedEndpoint);
         Dialog?.Close(runner);
     }
 }

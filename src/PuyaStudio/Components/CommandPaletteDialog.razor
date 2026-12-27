@@ -11,7 +11,7 @@
             var captured = item;
             <button type="button" class="ps-nav-row" @onclick="@(() => SelectCommand(captured))">
                 <span class="ps-nav-row-left">
-                    <Badge Text="@captured.Category" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                    <Badge Text="@captured.Category" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                     <span class="ps-nav-row-name">@captured.Label</span>
                 </span>
                 <span class="ps-muted" style="font-size: 11px;">@captured.Hint</span>

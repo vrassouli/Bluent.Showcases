@@ -23,8 +23,12 @@
                                Color="@GetStatusColor(runner.Status)"
                                Appearance="BadgeAppearance.Tint"
                                Size="BadgeSize.Small" />
-                        <Badge Text="@runner.Environment"
-                               Color="@(runner.Environment.StartsWith("Production", StringComparison.OrdinalIgnoreCase) ? BadgeColor.Brand : BadgeColor.Subtle)"
+                        <Badge Text="@runner.ModeLabel"
+                               Color="@(runner.Mode == RunnerMode.Production ? BadgeColor.Brand : BadgeColor.Informative)"
+                               Appearance="BadgeAppearance.Tint"
+                               Size="BadgeSize.Small" />
+                        <Badge Text="@(runner.ReceivesDrafts ? "Drafts Included" : "Published Only")"
+                               Color="@(runner.ReceivesDrafts ? BadgeColor.Warning : BadgeColor.Success)"
                                Appearance="BadgeAppearance.Tint"
                                Size="BadgeSize.Small" />
                     </div>
@@ -63,11 +67,28 @@
                 </div>
             }
 
+            <div style="margin-bottom: 14px;">
+                @if (runner.ReceivesDrafts)
+                {
+                    <MessageBar Intent="MessageBarIntent.Info"
+                                Title="Test Runner Sync Policy — All Versions + Drafts">
+                        On startup and re-sync, this <strong>Test Runner</strong> downloads all versions of all assets (BPMN v1, v2, … and UI/DCN v1) <strong>plus unpublished drafts</strong> so tests can execute directly against draft changes. Executes the latest version by default.
+                    </MessageBar>
+                }
+                else
+                {
+                    <MessageBar Intent="MessageBarIntent.Success"
+                                Title="Production Runner Sync Policy — Published Versions Only">
+                        On startup and re-sync, this <strong>Production Runner</strong> downloads <strong>all published versions</strong> of all assets (BPMN v1, v2, … and UI/DCN v1) and executes the latest published version by default. <strong>Unpublished drafts are never delivered</strong> to Production Runners.
+                    </MessageBar>
+                }
+            </div>
+
             <div class="ps-kpi-grid">
                 <div class="ps-card">
-                    <div class="ps-kpi-label">Activation State</div>
-                    <div class="ps-kpi-value" style="font-size: 18px;">@FormatActivation(runner.ActivationState)</div>
-                    <div class="ps-kpi-sub">Signed request trust active</div>
+                    <div class="ps-kpi-label">Runner Type</div>
+                    <div class="ps-kpi-value" style="font-size: 18px;">@runner.ModeLabel</div>
+                    <div class="ps-kpi-sub">@(runner.ReceivesDrafts ? "Draft delivery enabled" : "Draft delivery blocked")</div>
                 </div>
                 <div class="ps-card">
                     <div class="ps-kpi-label">Active Flows</div>
@@ -81,7 +102,7 @@
                 </div>
                 <div class="ps-card">
                     <div class="ps-kpi-label">Asset Sync</div>
-                    <div class="ps-kpi-value" style="font-size: 18px;">@runner.SyncStatus</div>
+                    <div class="ps-kpi-value" style="font-size: 16px;">@runner.SyncStatus</div>
                     <div class="ps-kpi-sub">Last sync: @runner.LastSyncAt</div>
                 </div>
             </div>
@@ -90,7 +111,7 @@
                 <section class="ps-card">
                     <div class="ps-card-title">
                         <span>Primary Endpoint Registry</span>
-                        <Badge Text="Transport Destination" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        <Badge Text="Transport Destination" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                     </div>
                     <p class="ps-muted" style="font-size: 12.5px; margin: 0 0 12px; line-height: 1.45;">
                         Browser-reachable endpoint used for delegated design-time test execution. HTTPS is required for network hosts; HTTP is permitted only for loopback addresses.
@@ -125,6 +146,10 @@
                                 OnClick="@(() => RotateKey(runner))" />
                     </div>
                     <div class="ps-kv-list">
+                        <div class="ps-kv-row">
+                            <span class="ps-muted">Activation State</span>
+                            <Badge Text="@FormatActivation(runner.ActivationState)" Color="BadgeColor.Success" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
+                        </div>
                         <div class="ps-kv-row">
                             <span class="ps-muted">API Key Prefix</span>
                             <span class="ps-mono" style="font-weight: 600;">@runner.ApiKeyPrefix••••••••</span>
@@ -183,7 +208,7 @@
                                     <Badge Text="@ev.Status"
                                            Color="@(ev.Status == "Synced" ? BadgeColor.Success : ev.Status == "Warning" ? BadgeColor.Warning : BadgeColor.Informative)"
                                            Appearance="BadgeAppearance.Tint"
-                                           Size="BadgeSize.ExtraSmall" />
+                                           Size="BadgeSize.Small" />
                                 </div>
                                 <div class="ps-muted" style="font-size: 12px; margin-top: 3px;">@ev.Message</div>
                             </div>
@@ -206,7 +231,7 @@ else if (StudioState.Runners.Count == 0 || _previewEmptyState)
             </div>
             <h2 class="ps-home-empty-title">No execution runners registered</h2>
             <p class="ps-home-empty-desc">
-                Register a PuyaStudio Runner to deploy published BPMN workflows, render UIN forms, and execute Data Connectors in your environment.
+                Register a Production Runner (published versions only) or a Test Runner (published versions + drafts) to execute BPMN flows, UIN forms, and Data Connectors.
             </p>
             <div class="ps-row-gap" style="justify-content: center;">
                 <Button Text="Register Runner"
@@ -231,7 +256,7 @@ else
                 <Icon Value="@FluentIcons.Server" />
                 <div>
                     <h2 class="ps-doc-title">Execution Runners</h2>
-                    <div class="ps-doc-subtitle">@StudioState.OnlineRunnerCount of @StudioState.Runners.Count runners healthy · @StudioState.Runners.Sum(r => r.ActiveFlows) active flows</div>
+                    <div class="ps-doc-subtitle">@StudioState.OnlineRunnerCount of @StudioState.Runners.Count runners healthy · @StudioState.Runners.Count(r => r.Mode == RunnerMode.Production) Production · @StudioState.Runners.Count(r => r.Mode == RunnerMode.Test) Test</div>
                 </div>
             </div>
             <div class="ps-row-gap">
@@ -239,11 +264,10 @@ else
                            Placeholder="Filter runners..."
                            BindValueEvent="BindValueEvent.OnInput"
                            Style="width: 200px;" />
-                <SelectField @bind-Value="_envFilter" Style="width: 150px;">
-                    <option value="all">All Environments</option>
-                    <option value="Production">Production</option>
-                    <option value="Staging">Staging</option>
-                    <option value="Development">Development</option>
+                <SelectField @bind-Value="_modeFilter" Style="width: 170px;">
+                    <option value="all">All Runner Types</option>
+                    <option value="Production">Production Runners</option>
+                    <option value="Test">Test Runners</option>
                 </SelectField>
                 <Button Size="ButtonSize.Small"
                         Appearance="ButtonAppearance.Subtle"
@@ -261,24 +285,24 @@ else
         <div class="ps-doc-body">
             <div class="ps-kpi-grid" style="margin-bottom: 16px;">
                 <div class="ps-card">
-                    <div class="ps-kpi-label">Total Runners</div>
-                    <div class="ps-kpi-value">@StudioState.Runners.Count</div>
-                    <div class="ps-kpi-sub">@StudioState.OnlineRunnerCount healthy / active</div>
+                    <div class="ps-kpi-label">Production Runners</div>
+                    <div class="ps-kpi-value">@StudioState.Runners.Count(r => r.Mode == RunnerMode.Production)</div>
+                    <div class="ps-kpi-sub">All published versions · drafts excluded</div>
+                </div>
+                <div class="ps-card">
+                    <div class="ps-kpi-label">Test Runners</div>
+                    <div class="ps-kpi-value">@StudioState.Runners.Count(r => r.Mode == RunnerMode.Test)</div>
+                    <div class="ps-kpi-sub">All versions + unpublished drafts</div>
                 </div>
                 <div class="ps-card">
                     <div class="ps-kpi-label">Live Flow Instances</div>
                     <div class="ps-kpi-value">@StudioState.Runners.Sum(r => r.ActiveFlows)</div>
-                    <div class="ps-kpi-sub">Executing across all pools</div>
+                    <div class="ps-kpi-sub">Latest version runs by default</div>
                 </div>
                 <div class="ps-card">
                     <div class="ps-kpi-label">Degraded / Offline</div>
                     <div class="ps-kpi-value">@StudioState.Runners.Count(r => r.Status is RunnerStatus.Degraded or RunnerStatus.Offline)</div>
                     <div class="ps-kpi-sub">Requires operator attention</div>
-                </div>
-                <div class="ps-card">
-                    <div class="ps-kpi-label">Pending Activation</div>
-                    <div class="ps-kpi-value">@StudioState.Runners.Count(r => r.ActivationState == RunnerActivationState.PendingActivation)</div>
-                    <div class="ps-kpi-sub">Awaiting initial handshake</div>
                 </div>
             </div>
 
@@ -287,9 +311,9 @@ else
                     <thead>
                         <tr>
                             <th>Runner</th>
-                            <th>Environment</th>
+                            <th>Runner Type</th>
                             <th>Status</th>
-                            <th>Sync</th>
+                            <th>Draft Delivery</th>
                             <th>Active Flows</th>
                             <th>CPU / Mem</th>
                             <th>Heartbeat</th>
@@ -307,7 +331,12 @@ else
                                         @captured.Region · @(string.IsNullOrWhiteSpace(captured.PrimaryEndpoint) ? "No endpoint" : captured.PrimaryEndpoint)
                                     </div>
                                 </td>
-                                <td>@captured.Environment</td>
+                                <td>
+                                    <Badge Text="@captured.ModeLabel"
+                                           Color="@(captured.Mode == RunnerMode.Production ? BadgeColor.Brand : BadgeColor.Informative)"
+                                           Appearance="BadgeAppearance.Tint"
+                                           Size="BadgeSize.Small" />
+                                </td>
                                 <td>
                                     <Badge Text="@captured.Status.ToString()"
                                            Color="@GetStatusColor(captured.Status)"
@@ -315,8 +344,11 @@ else
                                            Size="BadgeSize.Small" />
                                 </td>
                                 <td>
-                                    <div style="font-size: 12.5px;">@captured.SyncStatus</div>
-                                    <div class="ps-muted" style="font-size: 11px;">@captured.LastSyncAt</div>
+                                    <Badge Text="@(captured.ReceivesDrafts ? "Drafts Included" : "Published Only")"
+                                           Color="@(captured.ReceivesDrafts ? BadgeColor.Warning : BadgeColor.Subtle)"
+                                           Appearance="BadgeAppearance.Tint"
+                                           Size="BadgeSize.Small" />
+                                    <div class="ps-muted" style="font-size: 11px; margin-top: 2px;">Synced @captured.LastSyncAt</div>
                                 </td>
                                 <td>@captured.ActiveFlows</td>
                                 <td>
@@ -349,7 +381,7 @@ else
 
     private bool _previewEmptyState;
     private string _searchQuery = string.Empty;
-    private string _envFilter = "all";
+    private string _modeFilter = "all";
     private string _endpointDraft = string.Empty;
     private string? _endpointError;
     private string? _newlyRotatedKey;
@@ -365,10 +397,11 @@ else
         get
         {
             var query = StudioState.Runners.AsEnumerable();
-            if (_envFilter != "all")
-            {
-                query = query.Where(r => r.Environment.Contains(_envFilter, StringComparison.OrdinalIgnoreCase));
-            }
+            if (_modeFilter == "Production")
+                query = query.Where(r => r.Mode == RunnerMode.Production);
+            else if (_modeFilter == "Test")
+                query = query.Where(r => r.Mode == RunnerMode.Test);
+
             if (!string.IsNullOrWhiteSpace(_searchQuery))
             {
                 var q = _searchQuery.Trim();
@@ -435,7 +468,7 @@ else
         if (result is RunnerNodeModel runner)
         {
             _previewEmptyState = false;
-            ToastService.ShowSuccess("Runner Registered", $"'{runner.Name}' registered in {runner.Region} (Pending Activation).");
+            ToastService.ShowSuccess("Runner Registered", $"'{runner.Name}' ({runner.ModeLabel}) registered in {runner.Region}.");
             OpenDetails(runner);
         }
     }
@@ -470,7 +503,9 @@ else
     private void TriggerSync(RunnerNodeModel runner)
     {
         StudioState.TriggerRunnerSync(runner.Id);
-        ToastService.ShowSuccess("Assets Synced", $"Re-synced published packs to '{runner.Name}'.");
+        ToastService.ShowSuccess("Assets Synced", runner.ReceivesDrafts
+            ? $"Synced all published versions + drafts to '{runner.Name}'."
+            : $"Synced all published versions (drafts excluded) to '{runner.Name}'.");
     }
 
     private void ToggleAssignment(RunnerNodeModel runner, string projectName)

@@ -38,7 +38,7 @@
             <Badge Text="REST" Color="BadgeColor.Informative" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
             @if (_asset?.IsDraft == true)
             {
-                <Badge Text="@(_asset.Lifecycle == AssetLifecycle.DraftNew ? "Draft · New" : _asset.VersionBadge)"
+                <Badge Text="@_asset.VersionBadge"
                        Color="BadgeColor.Warning"
                        Appearance="BadgeAppearance.Tint"
                        Size="BadgeSize.Small" />
@@ -97,7 +97,7 @@
                     <div class="ps-card">
                         <div class="ps-card-title">
                             <span>Field Mapping</span>
-                            <Badge Text="JSONPath → Entity" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                            <Badge Text="JSONPath → Entity" Color="BadgeColor.Subtle" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                         </div>
                         <div class="ps-diff-row">
                             <span class="ps-mono">$.id</span>
@@ -125,7 +125,7 @@
                         <div class="ps-card-title">
                             <span>Live Endpoint Test Sandbox</span>
                             <div class="ps-row-gap" style="gap: 6px;">
-                                <Badge Text="@_testStatus" Color="@(_testRan ? BadgeColor.Success : BadgeColor.Subtle)" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                                <Badge Text="@_testStatus" Color="@(_testRan ? BadgeColor.Success : BadgeColor.Subtle)" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                                 <Button Size="ButtonSize.Small" Appearance="ButtonAppearance.Subtle" Text="Full Workbench" OnClick="OpenInTestWorkbench" />
                             </div>
                         </div>
@@ -147,7 +147,7 @@
                             <div style="font-size: 12.5px; font-weight: 600;">Field Properties</div>
                             <div class="ps-mono ps-muted" style="font-size: 11px;">@(_selectedOperation?.OperationId ?? "GetSupplierById")</div>
                         </div>
-                        <Badge Text="Response" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.ExtraSmall" />
+                        <Badge Text="Response" Color="BadgeColor.Brand" Appearance="BadgeAppearance.Tint" Size="BadgeSize.Small" />
                     </div>
                     <div class="ps-doc-inspector-body">
                         <PropertyEditor Object="@((object?)_selectedOperation ?? StudioState.ProjectProperties)"
