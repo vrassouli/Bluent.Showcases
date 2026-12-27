@@ -1,6 +1,8 @@
 @page "/"
+@using Bluent.UI.Components.SplitPanelComponent.Internal
 @implements IAsyncDisposable
 @inject StudioStateService StudioState
+@inject UserPreferencesService Preferences
 @inject IMdiService MdiService
 @inject IDockService DockService
 @inject IDialogService DialogService
@@ -12,13 +14,13 @@
 
 <MediaQuery OnChange="HandleBreakpointChanged" />
 
-<DockPanel DockName="explorer" Title="Project Explorer" Icon="@FluentIcons.Folder">
+<DockPanel @ref="_explorerPanel" DockName="@_explorerPanelDock" Title="Project Explorer" Icon="@FluentIcons.Folder">
     <ProjectExplorerPanel OnOpenAsset="OpenAssetDocument"
                           OnOpenSystemView="OpenSystemView"
                           OnNewAssetRequested="OpenNewAssetDialog" />
 </DockPanel>
 
-<DockPanel DockName="workbench" Title="Console" Icon="@FluentIcons.WindowConsole">
+<DockPanel @ref="_workbenchPanel" DockName="@_workbenchPanelDock" Title="Console" Icon="@FluentIcons.WindowConsole">
     <BottomWorkbenchPanel />
 </DockPanel>
 
@@ -54,8 +56,8 @@ else if (StudioState.CurrentSection != StudioAppSection.Workspace)
                         Icon="@(StudioState.IsDarkTheme ? FluentIcons.WeatherSunny : FluentIcons.WeatherMoon)"
                         Tooltip="@(StudioState.IsDarkTheme ? "Switch to Light Mode" : "Switch to Dark Mode")"
                         OnClick="ToggleThemeAsync" />
-                <Avatar Name="A. Rahimi" Size="AvatarSize.Size28" />
-                <span class="ps-user-label">A. Rahimi</span>
+                <Avatar Name="@StudioState.CurrentUserDisplayName" Size="AvatarSize.Size28" />
+                <span class="ps-user-label">@StudioState.CurrentUserDisplayName</span>
             </div>
         </header>
 
@@ -118,8 +120,9 @@ else if (StudioState.CurrentSection != StudioAppSection.Workspace)
 }
 else
 {
-
-    <SplitPanelContainer Style="height: 100vh; width: 100vw;"
+    <SplitPanelContainer @ref="_splitContainer"
+                         Id="@WorkspaceSplitId"
+                         Style="height: 100vh; width: 100vw;"
                          HeaderResizeMode="ResizeMode.Fixed"
                          FooterResizeMode="ResizeMode.Fixed"
                          StartSideResizeMode="ResizeMode.Fixed"
@@ -162,8 +165,8 @@ else
                             Icon="@(StudioState.IsDarkTheme ? FluentIcons.WeatherSunny : FluentIcons.WeatherMoon)"
                             Tooltip="@(StudioState.IsDarkTheme ? "Switch to Light Mode" : "Switch to Dark Mode")"
                             OnClick="ToggleThemeAsync" />
-                    <Avatar Name="A. Rahimi" Size="AvatarSize.Size28" />
-                    <span class="ps-user-label">A. Rahimi</span>
+                    <Avatar Name="@StudioState.CurrentUserDisplayName" Size="AvatarSize.Size28" />
+                    <span class="ps-user-label">@StudioState.CurrentUserDisplayName</span>
                 </div>
             </header>
         </Header>
@@ -181,7 +184,7 @@ else
                     </button>
                     <div class="ps-rail-divider" aria-hidden="true"></div>
                     <button type="button"
-                            class="ps-rail-item @(DockService.GetActivePanel("explorer") is not null ? "active" : "")"
+                            class="ps-rail-item @(IsPanelOpen(_explorerPanel, _explorerPanelDock) ? "active" : "")"
                             @onclick="ToggleExplorer"
                             title="Project Explorer">
                         <Icon Value="@FluentIcons.FolderOpen" />
@@ -200,7 +203,10 @@ else
         </StartSide>
 
         <Start>
-            <DockContainer DockName="explorer" DefaultSize="250" @bind-DockMode="_explorerDockMode" />
+            <DockContainer DockName="explorer"
+                           DefaultSize="@GetDockDefaultSize("explorer", 250)"
+                           DockMode="@_explorerDockMode"
+                           DockModeChanged="OnExplorerDockModeChanged" />
         </Start>
 
         <Center>
@@ -225,7 +231,10 @@ else
         </Center>
 
         <Bottom>
-            <DockContainer DockName="workbench" DefaultSize="165" @bind-DockMode="_workbenchDockMode" />
+            <DockContainer DockName="workbench"
+                           DefaultSize="@GetDockDefaultSize("workbench", 165)"
+                           DockMode="@_workbenchDockMode"
+                           DockModeChanged="OnWorkbenchDockModeChanged" />
         </Bottom>
 
         <Footer>
@@ -234,7 +243,7 @@ else
                     <span>@StudioState.ProjectProperties.ProjectName</span>
                     <span><span class="ps-status-dot draft"></span>@StudioState.PendingCount draft(s) pending publication</span>
                     <button type="button" class="ps-status-btn" @onclick="ToggleWorkbench">
-                        @(DockService.GetActivePanel("workbench") is not null ? "Hide Console" : "Show Console") (@StudioState.Problems.Count problem(s))
+                        @(IsPanelOpen(_workbenchPanel, _workbenchPanelDock) ? "Hide Console" : "Show Console") (@StudioState.Problems.Count problem(s))
                     </button>
                 </div>
                 <div class="ps-status-group">
@@ -247,17 +256,39 @@ else
 }
 
 @code {
+    private const string WorkspaceSplitId = "ps-workspace-split";
+
+    private SplitPanelContainer? _splitContainer;
+    private DockPanel? _explorerPanel;
+    private DockPanel? _workbenchPanel;
+
     private bool _isMobile;
+    private bool _isCompactDesktop;
     private bool _pendingWorkspaceInit;
+    private bool _dockObserverAttached;
+    private bool _isRestoringDockState;
+
     private IMdiTab? _activeTab;
     private IReadOnlyList<string>? _tabOrder;
     private DockMode _explorerDockMode = DockMode.Pinned;
     private DockMode _workbenchDockMode = DockMode.Pinned;
+    private string _explorerPanelDock = "explorer";
+    private string _workbenchPanelDock = "workbench";
     private DotNetObjectReference<Index>? _dotNetRef;
 
     protected override void OnInitialized()
     {
         StudioState.StateChanged += HandleStateChanged;
+        Preferences.Changed += HandlePreferencesChanged;
+        DockService.PanelActivated += HandleDockPanelActivityChanged;
+        DockService.PanelDeactivated += HandleDockPanelActivityChanged;
+        DockService.PanelRegistered += HandleDockPanelRegistered;
+        DockService.PanelDockModeChanged += HandleDockModeChangedFromService;
+
+        if (Preferences.IsLoaded)
+        {
+            SyncLocalDockFieldsFromPreferences();
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -273,6 +304,10 @@ else
             {
                 // Ignore if JS not ready
             }
+
+            await Preferences.EnsureLoadedAsync(StudioState.CurrentUserId);
+            ApplySavedDockState();
+            StateHasChanged();
         }
 
         if (!_isMobile && StudioState.CurrentSection == StudioAppSection.Workspace && _pendingWorkspaceInit)
@@ -282,6 +317,32 @@ else
             MdiService.OpenDocument<ProjectOverviewDocument>(id: "sys-overview");
             StateHasChanged();
         }
+
+        if (!_isMobile && StudioState.CurrentSection == StudioAppSection.Workspace && _splitContainer is not null && !_dockObserverAttached)
+        {
+            _dockObserverAttached = true;
+            ApplySavedDockSizes();
+            try
+            {
+                await JS.InvokeVoidAsync("puyaStudio.observeDockSizes", WorkspaceSplitId, _dotNetRef);
+            }
+            catch
+            {
+                // Ignore if JS observer fails
+            }
+        }
+        else if ((_isMobile || StudioState.CurrentSection != StudioAppSection.Workspace) && _dockObserverAttached)
+        {
+            _dockObserverAttached = false;
+            try
+            {
+                await JS.InvokeVoidAsync("puyaStudio.unobserveDockSizes");
+            }
+            catch
+            {
+                // Ignore if JS observer fails
+            }
+        }
     }
 
     private string GetPageTitle() => StudioState.CurrentSection switch
@@ -290,6 +351,183 @@ else
         StudioAppSection.Runners => "PuyaStudio — Runners",
         _ => "PuyaStudio — Projects"
     };
+
+    private int GetDockDefaultSize(string dockName, int fallback)
+    {
+        var dock = Preferences.GetDock(dockName);
+        var mode = dockName == "explorer" ? _explorerDockMode : _workbenchDockMode;
+        return dock.GetSize(mode) ?? fallback;
+    }
+
+    private void SyncLocalDockFieldsFromPreferences()
+    {
+        var explorerPref = Preferences.GetDock("explorer");
+        var workbenchPref = Preferences.GetDock("workbench");
+
+        _explorerDockMode = _isCompactDesktop ? DockMode.Floating : explorerPref.Mode;
+        _workbenchDockMode = workbenchPref.Mode;
+        _explorerPanelDock = Preferences.GetPanelDock("explorer", "explorer");
+        _workbenchPanelDock = Preferences.GetPanelDock("workbench", "workbench");
+    }
+
+    private void ApplySavedDockState()
+    {
+        _isRestoringDockState = true;
+        try
+        {
+            SyncLocalDockFieldsFromPreferences();
+
+            if (_explorerPanel is not null &&
+                !string.Equals(_explorerPanel.DockName, _explorerPanelDock, StringComparison.Ordinal))
+            {
+                _explorerPanel.SetDockName(_explorerPanelDock);
+            }
+
+            if (_workbenchPanel is not null &&
+                !string.Equals(_workbenchPanel.DockName, _workbenchPanelDock, StringComparison.Ordinal))
+            {
+                _workbenchPanel.SetDockName(_workbenchPanelDock);
+            }
+
+            DockService.SetDockMode("explorer", _explorerDockMode);
+            DockService.SetDockMode("workbench", _workbenchDockMode);
+
+            RestoreDockOpenState("explorer");
+            RestoreDockOpenState("workbench");
+        }
+        finally
+        {
+            _isRestoringDockState = false;
+        }
+    }
+
+    private void RestoreDockOpenState(string dockName)
+    {
+        var pref = Preferences.GetDock(dockName);
+        var active = DockService.GetActivePanel(dockName);
+
+        if (pref.IsOpen)
+        {
+            if (active is null)
+                ActivateDockPanel(dockName);
+        }
+        else if (active is not null)
+        {
+            DockService.DeactivatePanel(active);
+        }
+    }
+
+    private void ApplySavedDockSizes()
+    {
+        if (_splitContainer is null)
+            return;
+
+        _isRestoringDockState = true;
+        try
+        {
+            var explorerSize = Preferences.GetDock("explorer").GetSize(_explorerDockMode);
+            if (explorerSize.HasValue)
+                _splitContainer.SetSize(SplitArea.Start, explorerSize.Value);
+
+            var workbenchSize = Preferences.GetDock("workbench").GetSize(_workbenchDockMode);
+            if (workbenchSize.HasValue)
+                _splitContainer.SetSize(SplitArea.Bottom, workbenchSize.Value);
+        }
+        finally
+        {
+            _isRestoringDockState = false;
+        }
+    }
+
+    private void OnExplorerDockModeChanged(DockMode mode)
+    {
+        _explorerDockMode = mode;
+        if (!_isRestoringDockState && !_isCompactDesktop)
+        {
+            Preferences.SetDockMode("explorer", mode);
+        }
+
+        var savedSize = Preferences.GetDock("explorer").GetSize(mode);
+        if (savedSize.HasValue)
+            _splitContainer?.SetSize(SplitArea.Start, savedSize.Value);
+    }
+
+    private void OnWorkbenchDockModeChanged(DockMode mode)
+    {
+        _workbenchDockMode = mode;
+        if (!_isRestoringDockState)
+        {
+            Preferences.SetDockMode("workbench", mode);
+        }
+
+        var savedSize = Preferences.GetDock("workbench").GetSize(mode);
+        if (savedSize.HasValue)
+            _splitContainer?.SetSize(SplitArea.Bottom, savedSize.Value);
+    }
+
+    private void HandleDockPanelActivityChanged(object? sender, DockAreaUpdateEventArgs e)
+    {
+        if (_isRestoringDockState || _isMobile || StudioState.CurrentSection != StudioAppSection.Workspace)
+            return;
+
+        var isOpen = DockService.GetActivePanel(e.DockName) is not null;
+        Preferences.SetDockOpen(e.DockName, isOpen);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleDockPanelRegistered(object? sender, DockAreaUpdateEventArgs e)
+    {
+        if (_isRestoringDockState)
+            return;
+
+        var changed = false;
+
+        if (_explorerPanel is not null &&
+            !string.Equals(_explorerPanel.DockName, _explorerPanelDock, StringComparison.Ordinal))
+        {
+            _explorerPanelDock = _explorerPanel.DockName;
+            Preferences.SetPanelDock("explorer", _explorerPanelDock);
+            changed = true;
+        }
+
+        if (_workbenchPanel is not null &&
+            !string.Equals(_workbenchPanel.DockName, _workbenchPanelDock, StringComparison.Ordinal))
+        {
+            _workbenchPanelDock = _workbenchPanel.DockName;
+            Preferences.SetPanelDock("workbench", _workbenchPanelDock);
+            changed = true;
+        }
+
+        if (changed)
+            _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleDockModeChangedFromService(object? sender, DockAreaUpdateEventArgs e)
+    {
+        if (_isRestoringDockState || e.DockMode is not { } mode)
+            return;
+
+        if (string.Equals(e.DockName, "explorer", StringComparison.Ordinal))
+        {
+            _explorerDockMode = mode;
+            if (!_isCompactDesktop)
+                Preferences.SetDockMode("explorer", mode);
+        }
+        else if (string.Equals(e.DockName, "workbench", StringComparison.Ordinal))
+        {
+            _workbenchDockMode = mode;
+            Preferences.SetDockMode("workbench", mode);
+        }
+    }
+
+    [JSInvokable]
+    public void OnDockSizeObserved(string dockName, bool isFloating, int size)
+    {
+        if (_isRestoringDockState || _isMobile || StudioState.CurrentSection != StudioAppSection.Workspace)
+            return;
+
+        Preferences.SetDockSize(dockName, isFloating ? DockMode.Floating : DockMode.Pinned, size);
+    }
 
     private void GoToProjectsHome()
     {
@@ -303,26 +541,47 @@ else
 
     private void HandleOpenProject(StudioProjectModel project)
     {
-        // Restore closed panels before SplitPanelContainer is created for this workspace.
-        ActivateDockPanel("explorer");
-        ActivateDockPanel("workbench");
+        // Restore saved dock layout (modes, placements, open/closed states) before SplitPanelContainer mounts.
+        ApplySavedDockState();
+        _dockObserverAttached = false;
 
         StudioState.OpenProject(project);
         _pendingWorkspaceInit = true;
         StateHasChanged();
     }
 
-    private void ToggleExplorer() => ToggleDockPanel("explorer");
+    private void ToggleExplorer() => TogglePanel(_explorerPanel, _explorerPanelDock);
 
-    private void ToggleWorkbench() => ToggleDockPanel("workbench");
+    private void ToggleWorkbench() => TogglePanel(_workbenchPanel, _workbenchPanelDock);
 
-    private void ToggleDockPanel(string dockName)
+    private bool IsPanelOpen(DockPanel? panel, string fallbackDockName)
     {
-        var activePanel = DockService.GetActivePanel(dockName);
-        if (activePanel is null)
-            ActivateDockPanel(dockName);
+        var dockName = panel?.DockName ?? fallbackDockName;
+        var active = DockService.GetActivePanel(dockName);
+        if (active is null)
+            return false;
+
+        return panel is null || ReferenceEquals(active, panel);
+    }
+
+    private void TogglePanel(DockPanel? panel, string fallbackDockName)
+    {
+        if (panel is not null)
+        {
+            var active = DockService.GetActivePanel(panel.DockName);
+            if (ReferenceEquals(active, panel))
+                DockService.DeactivatePanel(panel);
+            else
+                DockService.ActivatePanel(panel);
+        }
         else
-            DockService.DeactivatePanel(activePanel);
+        {
+            var active = DockService.GetActivePanel(fallbackDockName);
+            if (active is null)
+                ActivateDockPanel(fallbackDockName);
+            else
+                DockService.DeactivatePanel(active);
+        }
 
         StateHasChanged();
     }
@@ -340,17 +599,22 @@ else
     private void HandleBreakpointChanged(Breakpoints breakpoint)
     {
         var mobile = breakpoint is Breakpoints.Xs or Breakpoints.Sm;
-        if (_isMobile != mobile)
+        var compactDesktop = breakpoint == Breakpoints.Md;
+
+        if (_isMobile != mobile || _isCompactDesktop != compactDesktop)
         {
             _isMobile = mobile;
-            if (breakpoint == Breakpoints.Md)
+            _isCompactDesktop = compactDesktop;
+
+            if (_isCompactDesktop)
             {
                 _explorerDockMode = DockMode.Floating;
             }
             else if (!mobile)
             {
-                _explorerDockMode = DockMode.Pinned;
+                _explorerDockMode = Preferences.GetDock("explorer").Mode;
             }
+
             StateHasChanged();
         }
     }
@@ -435,7 +699,7 @@ else
             {
                 var firstProject = StudioState.Projects.FirstOrDefault();
                 if (firstProject is not null)
-                    StudioState.OpenProject(firstProject);
+                    HandleOpenProject(firstProject);
             }
 
             switch (parts[0])
@@ -465,6 +729,7 @@ else
     {
         StudioState.IsDarkTheme = !StudioState.IsDarkTheme;
         var mode = StudioState.IsDarkTheme ? "dark" : "light";
+        Preferences.SetTheme(mode);
         await Theme.SetThemeModeAsync(mode);
         try { await JS.InvokeVoidAsync("puyaStudio.setTheme", mode); } catch { }
         StudioState.NotifyChanged();
@@ -472,9 +737,25 @@ else
 
     private void HandleStateChanged() => InvokeAsync(StateHasChanged);
 
+    private void HandlePreferencesChanged()
+    {
+        if (!_isRestoringDockState)
+        {
+            SyncLocalDockFieldsFromPreferences();
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         StudioState.StateChanged -= HandleStateChanged;
+        Preferences.Changed -= HandlePreferencesChanged;
+        DockService.PanelActivated -= HandleDockPanelActivityChanged;
+        DockService.PanelDeactivated -= HandleDockPanelActivityChanged;
+        DockService.PanelRegistered -= HandleDockPanelRegistered;
+        DockService.PanelDockModeChanged -= HandleDockModeChangedFromService;
+
+        try { await JS.InvokeVoidAsync("puyaStudio.unobserveDockSizes"); } catch { }
         try { await JS.InvokeVoidAsync("puyaStudio.unregisterShortcuts"); } catch { }
         _dotNetRef?.Dispose();
     }

@@ -1,9 +1,10 @@
 @implements IDisposable
 @inject StudioStateService StudioState
+@inject UserPreferencesService Preferences
 
 <div class="ps-workbench">
     <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 10px; border-bottom: 1px solid var(--ps-border-subtle);">
-        <TabList @bind-SelectedIndex="_activeTabIndex">
+        <TabList @bind-SelectedIndex="ActiveTabIndex">
             <Tab Text="@($"Problems ({StudioState.Problems.Count})")" />
             <Tab Text="@($"Console ({StudioState.ConsoleLogs.Count})")" />
             <Tab Text="Output" />
@@ -16,7 +17,7 @@
     </div>
 
     <div class="ps-workbench-body">
-        @if (_activeTabIndex == 0)
+        @if (ActiveTabIndex == 0)
         {
             @if (StudioState.Problems.Count == 0)
             {
@@ -38,7 +39,7 @@
                 }
             }
         }
-        else if (_activeTabIndex == 1)
+        else if (ActiveTabIndex == 1)
         {
             @foreach (var log in StudioState.ConsoleLogs)
             {
@@ -68,11 +69,16 @@
 </div>
 
 @code {
-    private int _activeTabIndex = 0;
+    private int ActiveTabIndex
+    {
+        get => Preferences.Current.BottomWorkbenchTabIndex;
+        set => Preferences.SetBottomWorkbenchTabIndex(value);
+    }
 
     protected override void OnInitialized()
     {
         StudioState.StateChanged += HandleStateChanged;
+        Preferences.Changed += HandleStateChanged;
     }
 
     private void HandleStateChanged() => InvokeAsync(StateHasChanged);
@@ -86,5 +92,6 @@
     public void Dispose()
     {
         StudioState.StateChanged -= HandleStateChanged;
+        Preferences.Changed -= HandleStateChanged;
     }
 }

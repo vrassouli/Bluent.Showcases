@@ -2,6 +2,7 @@
 @inject IBluentTheme Theme
 @inject IJSRuntime JS
 @inject StudioStateService StudioState
+@inject UserPreferencesService Preferences
 
 <Containers />
 <AppBusyIndicator />
@@ -15,10 +16,19 @@
 
         try
         {
-            var saved = await JS.InvokeAsync<string>("puyaStudio.getTheme");
+            await Preferences.EnsureLoadedAsync(StudioState.CurrentUserId);
+
+            var saved = Preferences.Current.Theme;
+            if (string.IsNullOrWhiteSpace(saved))
+            {
+                saved = await JS.InvokeAsync<string>("puyaStudio.getTheme");
+            }
+
             var isDark = string.Equals(saved, "dark", StringComparison.OrdinalIgnoreCase);
+            var mode = isDark ? "dark" : "light";
             StudioState.IsDarkTheme = isDark;
-            await Theme.SetThemeModeAsync(isDark ? "dark" : "light");
+            await Theme.SetThemeModeAsync(mode);
+            await JS.InvokeVoidAsync("puyaStudio.setTheme", mode);
             StudioState.NotifyChanged();
         }
         catch

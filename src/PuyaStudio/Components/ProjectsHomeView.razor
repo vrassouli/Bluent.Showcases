@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject StudioStateService StudioState
+@inject UserPreferencesService Preferences
 @inject IDialogService DialogService
 @inject IToastService ToastService
 
@@ -51,7 +52,7 @@ else
         </div>
 
         <div class="ps-home-controls">
-            <TabList @bind-SelectedIndex="_filterTabIndex">
+            <TabList @key="_tabListRenderKey" @bind-SelectedIndex="FilterTabIndex">
                 <Tab Text="All Projects" />
                 <Tab Text="Recently Opened" />
                 <Tab Text="Starred" />
@@ -61,12 +62,12 @@ else
                 <TextField @bind-Value="_searchText"
                            Placeholder="Filter projects..."
                            Style="width: 220px;" />
-                <SelectField @bind-Value="_sortBy" Style="width: 170px;">
+                <SelectField @bind-Value="SortBy" Style="width: 170px;">
                     <option value="modified">Sort: Last Modified</option>
                     <option value="name">Sort: Name (A–Z)</option>
                     <option value="members">Sort: Members</option>
                 </SelectField>
-                <SegmentedSwitch Options="@_viewModes" @bind-Value="_viewMode" AriaLabel="Projects view mode" />
+                <SegmentedSwitch Options="@_viewModes" @bind-Value="ViewMode" AriaLabel="Projects view mode" />
             </div>
         </div>
 
@@ -82,7 +83,7 @@ else
                 <Button Text="Clear Filters" Appearance="ButtonAppearance.Subtle" OnClick="ClearFilters" />
             </div>
         }
-        else if (_viewMode == "List")
+        else if (ViewMode == "List")
         {
             <div class="ps-projects-table-wrap">
                 <table class="ps-projects-table">
@@ -181,11 +182,27 @@ else
     [Parameter] public EventCallback<StudioProjectModel> OnOpenProject { get; set; }
 
     private static readonly string[] _viewModes = ["List", "Grid"];
-    private int _filterTabIndex = 0;
     private string _searchText = string.Empty;
-    private string _sortBy = "modified";
-    private string _viewMode = "List";
     private bool _previewEmptyState;
+    private int _tabListRenderKey;
+
+    private int FilterTabIndex
+    {
+        get => Preferences.Current.Projects.FilterTabIndex;
+        set => Preferences.SetProjectsFilterTabIndex(value);
+    }
+
+    private string SortBy
+    {
+        get => Preferences.Current.Projects.SortBy;
+        set => Preferences.SetProjectsSortBy(value);
+    }
+
+    private string ViewMode
+    {
+        get => Preferences.Current.Projects.ViewMode;
+        set => Preferences.SetProjectsViewMode(value);
+    }
 
     private IEnumerable<StudioProjectModel> FilteredProjects
     {
@@ -193,9 +210,9 @@ else
         {
             IEnumerable<StudioProjectModel> query = StudioState.Projects;
 
-            if (_filterTabIndex == 1)
+            if (FilterTabIndex == 1)
                 query = query.Where(p => p.RecentlyOpened);
-            else if (_filterTabIndex == 2)
+            else if (FilterTabIndex == 2)
                 query = query.Where(p => p.IsStarred);
 
             if (!string.IsNullOrWhiteSpace(_searchText))
@@ -208,7 +225,7 @@ else
                     p.Owner.Contains(term, StringComparison.OrdinalIgnoreCase));
             }
 
-            return _sortBy switch
+            return SortBy switch
             {
                 "name" => query.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
                 "members" => query.OrderByDescending(p => p.Members),
@@ -220,11 +237,16 @@ else
     protected override void OnInitialized()
     {
         StudioState.StateChanged += HandleStateChanged;
+        Preferences.Changed += HandleStateChanged;
     }
 
     private void ClearFilters()
     {
-        _filterTabIndex = 0;
+        if (FilterTabIndex != 0)
+        {
+            FilterTabIndex = 0;
+            _tabListRenderKey++;
+        }
         _searchText = string.Empty;
     }
 
@@ -244,5 +266,6 @@ else
     public void Dispose()
     {
         StudioState.StateChanged -= HandleStateChanged;
+        Preferences.Changed -= HandleStateChanged;
     }
 }

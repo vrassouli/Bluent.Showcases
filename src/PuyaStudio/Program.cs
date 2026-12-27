@@ -13,5 +13,20 @@ builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(builder.H
 builder.Services.AddBluentUI();
 builder.Services.AddBluentUtilities();
 builder.Services.AddScoped<StudioStateService>();
+builder.Services.AddScoped<IUserPreferencesStore, LocalStorageUserPreferencesStore>();
+builder.Services.AddScoped<UserPreferencesService>();
 
-await builder.Build().RunAsync();
+var host = builder.Build();
+
+try
+{
+    var studioState = host.Services.GetRequiredService<StudioStateService>();
+    var preferences = host.Services.GetRequiredService<UserPreferencesService>();
+    await preferences.EnsureLoadedAsync(studioState.CurrentUserId);
+}
+catch
+{
+    // Fall back to default preferences if storage is unavailable during boot.
+}
+
+await host.RunAsync();

@@ -7,6 +7,9 @@ public sealed class StudioStateService
 {
     public event Action? StateChanged;
 
+    public string CurrentUserId { get; set; } = "a-rahimi";
+    public string CurrentUserDisplayName { get; set; } = "A. Rahimi";
+
     public ProjectPropertiesModel ProjectProperties { get; } = new();
     public List<StudioProjectModel> Projects { get; } = [];
     public StudioAppSection CurrentSection { get; private set; } = StudioAppSection.Projects;
@@ -77,7 +80,7 @@ public sealed class StudioStateService
             Description = string.IsNullOrWhiteSpace(description)
                 ? "BPMN flows, user interfaces, and data connectors workspace."
                 : description.Trim(),
-            Owner = "A. Rahimi",
+            Owner = CurrentUserDisplayName,
             LastModified = "Just now",
             Members = 1,
             IsStarred = false,
